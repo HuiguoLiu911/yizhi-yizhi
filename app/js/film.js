@@ -109,7 +109,7 @@ export function buildFilm(ses) {
       wt = (t - T.wrap) * SP;
       for (const a of acts) {
         if (!a.st || t < a.take) continue;
-        const from = a.say ? art.rowPose(a.f, a.f, rowTop, rowBottom(H)) : { x: W / 2 + Math.sin(a.f * 2.4 + a.t0) * 300, y: H + 560, rot: Math.sin(a.f) * .3, r: 300, len: 1250, m: a.st.m }; let p = seg(t, a.take, a.take + a.fly);
+        const from = a.say ? art.rowPose(a.f, a.f, rowTop, rowBottom(H)) : { x: W / 2 + Math.sin(a.f * 2.4 + a.t0) * 300, y: H + 560, rot: Math.sin(a.f) * .3, r: 300, len: 1250, m: a.st.m }; let p = Math.max(1e-6, seg(t, a.take, a.take + a.fly)); // 刚拎起来的那一刻也要画，不然正好落在这一刻的那一帧，花会没了
         if (a.k === 'back' && t > a.out) { if (t > a.out + .85) continue; p = 1 - seg(t, a.out, a.out + .85); }
         stems.push({ s: a.s, f: a.f, a: a.st.a, R: art.toR(a.st.r), m: a.st.m, p, from });
       }

@@ -122,9 +122,10 @@ export class Wrapping {
     const g = engine(); if (!g || !READY[this.style]) return null; const st = this.style === 'bare' ? null : g.style(this.style);
     if (g.own !== this || g.ownRev !== this.rev) { g.own = this; g.ownRev = this.rev; // 变了才重算
       if (st) { this.set = {}; if (corded(this.style)) curl.wrapUp(g, st, this.g, this.set); else for (const s of st.list) {
-        const [a, b, c] = this.g[groupOf(s)].s, k = 1 / s.n; if (s.at?.[0] !== a || s.at[1] !== b || s.at[2] !== c) { s.at = [a, b, c]; g.bend(st, s, i => { const t = i * k; return a * (1 - t) * (1 - 2 * t) + b * 4 * t * (1 - t) + c * t * (2 * t - 1); }, clamp(1 - b)); } this.set[s.name] = clamp(1.25 - 5 * Math.max(Math.abs(1 - a), Math.abs(1 - b), Math.abs(1 - c) * .6)); } }
+        const [a, b, c] = this.g[groupOf(s)].s, k = 1 / s.n; if (s.at?.[0] !== a || s.at[1] !== b || s.at[2] !== c) { s.at = [a, b, c]; g.bend(st, s, i => { const t = i * k; return a * (1 - t) * (1 - 2 * t) + b * 4 * t * (1 - t) + c * t * (2 * t - 1); }, clamp(1 - b)); } this.set[s.name] = clamp(1.4 - 5 * Math.max(1 - a, 1 - b, (1 - c) * .6)); // 折到位以后的那几下晃动不算，不然明暗会跟着闪
+        } }
       this.R = !this.bow || this.sig < 0 ? [] : this.bow.c ? curl.PILE.filter(k => !(k[0] === 'w' && this.sig < (+k[1] || 0) * .07)).map(k => curl.strand(g, 'cord' + k, this.bow[k])) : ['w', 'a', 'b', 'l', 'r', 'k'].map(k => g.ribbon(k, this.bow[k])); this.o = { shadow: true, white: corded(this.style) }; }
-    return g.draw(pass, Object.assign(this.o, { w, h, z, ox, oy: oy + (1 - this.slide) * (corded(this.style) ? 460 : 1250) * z, ry: oy, st, ws: WS, mat: paper, ribCol: ribbon, ribs: this.R, atlas: g.light?.[this.style], cells: CELLS?.[this.style], set: this.set, fine: this.take || this.hot <= 0, fade: corded(this.style) ? ease(this.slide * 1.5) : clamp(this.slide * 6), tieFade: clamp(this.sig * 9) * (this.off ? 1 - seg(this.off, 0, .3) : 1) }));
+    return g.draw(pass, Object.assign(this.o, { w, h, z, ox, oy: oy + (1 - this.slide) * (corded(this.style) ? 460 : 1250) * z, ry: oy, st, ws: WS, mat: paper, ribCol: ribbon, ribs: this.R, atlas: g.light?.[this.style], cells: CELLS?.[this.style], set: this.set, fine: this.take || this.hot <= 0, fade: ease(this.slide * 1.5), tieFade: clamp(this.sig * 9) * (this.off ? 1 - seg(this.off, 0, .3) : 1) }));
   }
 }
 

@@ -9,6 +9,7 @@ const LIB = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
 const vec3 SUN=vec3(-.59,.51,.626);
 vec3 enc(vec3 c){c=clamp(c,0.,1.);return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));}
+float sieve(vec2 p){return fract(52.9829189*fract(dot(floor(p),vec2(.06711056,.00583715))));}
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 uniform mat4 uL;
@@ -30,7 +31,7 @@ in vec2 vD; in vec3 vP; in vec3 vN; in vec2 vUV; in vec2 vF; in float vV; flat i
 uniform vec3 uA; uniform vec2 uRnd; uniform sampler2D uFo,uAt,uGt; uniform vec4 uCell,uCell2,uCellI,uCellI2;
 float curve(float x){return x<.74?x:.74+.27*(1.-exp(-(x-.74)/.27));}
 float at2(vec4 c){float b=texture(uAt,c.xy+clamp(vUV,.002,.998)*c.zw).r;return b*b*2.2;}
-void main(){ bool outer=gl_FrontFacing==(uFF>0.); if(uPass==0&&outer) discard; if(uPass==1&&!outer&&uTop>1.) discard; if(uPass>3&&(vD.x>uTurn&&vD.y>.20)!=(uPass==5)) discard; if(vP.y>uTop) discard; if(uPass==2){o=vec4(1);return;}
+void main(){ bool outer=gl_FrontFacing==(uFF>0.); if(uPass==0&&outer) discard; if(uPass==1&&!outer&&uTop>1.) discard; if(uPass>3&&(vD.x>uTurn&&vD.y>.20)!=(uPass==5)) discard; if(vP.y>uTop) discard; if(uPass==2){if(uSet>sieve(gl_FragCoord.xy)) discard;o=vec4(1);return;}
  vec3 n=normalize(vN)*(outer?1.:-1.); vec3 col=uA; float edge=(1.-vV)*vR; // 离纸边多远
  const float sc=.125; vec2 q=fract(vF*sc+uRnd)*.996+.002; vec2 gr=vec2(textureGrad(uFo,vec2(q.x*.5,q.y/3.),dFdx(vF*sc*.5),dFdy(vF*sc*.5)).r,textureGrad(uFo,vec2(q.x*.5+.5,q.y/3.),dFdx(vF*sc*.5),dFdy(vF*sc*.5)).r)*2.-1.;
  vec3 px=dFdx(vP),py=dFdy(vP); vec2 fx=dFdx(vF),fy=dFdy(vF); float dt=fx.x*fy.y-fx.y*fy.x; vec3 Tu=normalize(px*fy.y-py*fx.y+1e-9)*sign(dt),Tv=normalize(py*fx.x-px*fy.x+1e-9)*sign(dt); float ks=(outer?-1.:1.)*.035; vec2 gg; { vec2 q=vF*.42553+uRnd,dx=dFdx(q)*vec2(.5,1.),dy=dFdy(q)*vec2(.5,1.); q=fract(q)*.996+.002; gg=vec2(textureGrad(uGt,vec2(q.x*.5,q.y),dx,dy).r,textureGrad(uGt,vec2(q.x*.5+.5,q.y),dx,dy).r)*2.-1.; }
@@ -77,7 +78,7 @@ export function wrapUp(G, st, { L, R, K, S }, set) {
   G.bend(st, b0, i => (i < m ? three(l, (m - i) / m) : 1), 0, i => (i <= h ? 0 : b0.open[i] * (1 - three(r, (i - h) / (n - h)))));
   G.bend(st, k0, () => mix(.45, 1, k[1]), 0);
   const e = k1.n * 3, w = over(r); G.bend(st, k1, i => mix(.66, 1, three(k, Math.abs(i / k1.n - .5) * 2)), 0); if (Math.abs(1 - w) > 1e-3) { const A = Array.from(k1.out.D.subarray(e, e + 3)); spin(k1.out.D, A, (1 - w) * k1.door); spin(k1.out.N, A, (1 - w) * k1.door); G.lay(st, k1); } k1.under = w < .5;
-  const off = (...a) => clamp(1.25 - 5 * Math.max(...a.map(v => Math.abs(1 - v)))); set.b0 = off(l[0], l[1], l[2] * .6 + .4, r[0], r[1], r[2] * .6 + .4); set.k0 = off(k[1]); set.k1 = Math.min(off(k[0], k[1], k[2] * .6 + .4), off(w));
+  const off = (...a) => clamp(1.4 - 5 * Math.max(...a.map(v => 1 - v))); set.b0 = off(l[0], l[1], l[2] * .6 + .4, r[0], r[1], r[2] * .6 + .4); set.k0 = off(k[1]); set.k1 = Math.min(off(k[0], k[1], k[2] * .6 + .4), off(w));
 }
 const O = [0, 0, 0, 0], CORD = [.918, .870, .787]; // 绳子的颜色：很浅的米白
 /** 和 wrapgl.js 的 draw 是一回事，只是这张纸前后是连着的一整张，光也分成直射和漫射两份 */
@@ -87,8 +88,8 @@ export function paint(G, pass, o) {
   const kx = 2 * 100 * z / cv.width, ky = 2 * 100 * z / cv.height, view = [kx, ky, 2 * ox / cv.width - 1, 1 - 2 * oy / cv.height], rview = [kx, ky, view[2], 1 - 2 * o.ry / cv.height]; let layer = 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   const use = (p, ps) => { const u = p.u; gl.useProgram(p.p); gl.uniformMatrix4fv(u.uL, false, G.L); if (ps !== 2) { gl.uniform4fv(u.uView, p === rp ? rview : view); gl.uniform1f(u.uShOn, 1); gl.uniform1i(u.uTaps, o.fine ? 30 : 11); } if (p === pp) { gl.uniform1f(u.uWS, ws); [[0, st.tex], [2, atlas], [3, G.fold], [4, G.crinkle]].forEach(([i, t]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t || G.blank); }); } };
   const paper = (s, ps) => {
-    const u = pp.u; gl.uniform1i(u.uRow, s.row); gl.uniform4f(u.uS, s.a, s.sgn, s.z0, s.flip); gl.uniform1f(u.uTurn, s.turn ?? 2); gl.uniform1f(u.uTop, s.top ?? 99); gl.uniform1f(u.uFF, s.flip * s.sgn < 0 ? 1 : -1); gl.uniform1i(u.uPass, ps);
-    if (ps !== 2) { const q = cells[s.name + '+'] || O, r = cells[s.name + '-'] || O; gl.uniform3fv(u.uA, mat.a); gl.uniform2f(u.uRnd, s.row * .37, s.row * .61); gl.uniform1f(u.uSet, set[s.name] ?? 1); gl.uniform1f(u.uFade, fade); gl.uniform4fv(u.uCell, q.slice(0, 4)); gl.uniform4fv(u.uCell2, r.slice(0, 4)); gl.uniform4fv(u.uCellI, q[4] === undefined ? O : q.slice(4)); gl.uniform4fv(u.uCellI2, r[4] === undefined ? O : r.slice(4)); const k = layer++; gl.depthRange(1 - (k + 1) / 16, 1 - k / 16); }
+    const u = pp.u; gl.uniform1i(u.uRow, s.row); gl.uniform4f(u.uS, s.a, s.sgn, s.z0, s.flip); gl.uniform1f(u.uTurn, s.turn ?? 2); gl.uniform1f(u.uTop, s.top ?? 99); gl.uniform1f(u.uFF, s.flip * s.sgn < 0 ? 1 : -1); gl.uniform1i(u.uPass, ps); gl.uniform1f(u.uSet, set[s.name] ?? 1);
+    if (ps !== 2) { const q = cells[s.name + '+'] || O, r = cells[s.name + '-'] || O; gl.uniform3fv(u.uA, mat.a); gl.uniform2f(u.uRnd, s.row * .37, s.row * .61); gl.uniform1f(u.uFade, fade); gl.uniform4fv(u.uCell, q.slice(0, 4)); gl.uniform4fv(u.uCell2, r.slice(0, 4)); gl.uniform4fv(u.uCellI, q[4] === undefined ? O : q.slice(4)); gl.uniform4fv(u.uCellI2, r[4] === undefined ? O : r.slice(4)); const k = layer++; gl.depthRange(1 - (k + 1) / 16, 1 - k / 16); }
     gl.bindVertexArray(s.vao); gl.drawElements(gl.TRIANGLES, st.count, gl.UNSIGNED_SHORT, 0);
   };
   const rope = (R, ps) => { const u = rp.u; gl.uniform1i(u.uPass, ps); if (ps !== 2) { gl.uniform3fv(u.uA, CORD); gl.uniform1f(u.uFade, o.tieFade); } gl.bindVertexArray(R.vao); gl.drawElements(gl.TRIANGLES, R.count, gl.UNSIGNED_SHORT, 0); };

@@ -289,7 +289,7 @@ function playFilm(now) {
   if (playing && filmT > film.T.rew - .15 && !film.set()) { if (!film.hold) { const f = film; f.hold = true; stopSound(); f.full().catch(() => setTimeout(() => (f.hold = false), 2000)); } } // 花还没到齐，或者包装那几秒还没算好：花束先停在这儿，好了再往下放
   else if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
     film.hold = false; if (ac && tune?.ctx !== ac) tune = music.player(ac, film.score); const on = sounding(); // 影片自己往前走；声音的时钟真的在走时才跟着它对齐
-    if (tune && on) { tune.t0 ??= ac.currentTime - filmT + .05; if (filmT - (ac.currentTime - tune.t0) > .25) tune.t0 = ac.currentTime - filmT; filmT = Math.max(filmT, ac.currentTime - tune.t0); tune.pump(filmT); } else filmT += step;
+    if (tune && on) { tune.t0 ??= ac.currentTime - filmT + .05; const at = filmT + step, off = ac.currentTime - tune.t0 - at; if (off < -.25) tune.t0 = ac.currentTime - at; filmT = off > .25 ? at + off : off < -.25 ? at : Math.max(filmT, at + off * .08); tune.pump(filmT); } else filmT += step; // 声音的时钟是一格一格跳的，直接照它走画面会一顿一顿：画面自己匀着走，慢慢往声音上靠
     if (cur() === 'gift' && filmT > film.T.tail + .8 && $('giftEnd').hidden) endGift();
     if (filmT >= film.dur) { playing = false; filmT = film.dur; }
   }

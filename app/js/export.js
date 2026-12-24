@@ -24,7 +24,7 @@ export async function exportMp4(film, audio, onProgress = () => {}, { w = 1080, 
   const enc = new VideoEncoder({ output: (f, m) => { say(f.timestamp); mux.addVideoChunk(f, m); }, error: fail }); enc.configure(vcfg);
   const total = Math.ceil(film.dur * fps);
   for (let i = 0; i < total; i++) {
-    if (err) throw err; film.draw(c, i / fps); const f = new VideoFrame(cv, { timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps) }); enc.encode(f, { keyFrame: i % (fps * 2) === 0 }); f.close();
+    if (err) throw err; film.draw(c, i / fps); const f = new VideoFrame(cv, { timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps) }); enc.encode(f, { keyFrame: i === 0 }); f.close(); // 整张重存一次，底布的织纹就会抖一下；只有开头存整张，画面才不会隔两秒闪一次
     while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2)); if (i % 6 === 0) { onProgress(i / total); await new Promise(r => setTimeout(r)); }
   }
   await enc.flush(); enc.close(); if (err) throw err; say(Infinity); mux.finalize(); onProgress(1); return Object.assign(new Blob([mux.target.buffer], { type: 'video/mp4' }), { silent: !sound });

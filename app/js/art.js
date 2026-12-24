@@ -169,13 +169,13 @@ export const TAIL = 292;
 /** 花头相对扎口的位置（右为正、上为正） */
 export const headAt = s => [Math.sin(s.a) * s.R + (s.o ? s.o[0] : 0), Math.cos(s.a) * s.R + (s.o ? s.o[1] : 0)];
 /** 花和花互相让一让：两朵大花靠得太近，就各退开一点。只看有哪些花、摆在哪，所以手里摆的、影片里放的、花店单上印的是同一束。
- *  每枝到场几成写在 w 里（没写就看 p）；dt 是给手摆的时候用的：慢慢让，不一下子跳过去 */
+ *  每枝到场几成写在 w 里（没写就看 p）；dt 是给手摆的时候用的：慢慢滑开，再远也不会一下子跳过去 */
 export function settle(L, dt) {
   const w = L.map(s => s.w ?? ((s.p ?? 1) >= 1 ? 1 : ease(clamp((s.p - .55) / .45)))), H = L.map(s => [Math.sin(s.a) * s.R, Math.cos(s.a) * s.R]), D = L.map(() => [0, 0]), big = L.map(s => FLOWERS[s.f].role === 'main'), n = big.reduce((q, b, i) => q + (b ? w[i] : 0), 0), near = lerp(.80, .60, clamp((n - 4) / 12));
   for (let it = 0; it < 10; it++) for (let i = 0; i < L.length; i++) if (big[i]) for (let j = i + 1; j < L.length; j++) if (big[j]) {
     const x = H[j][0] + D[j][0] - H[i][0] - D[i][0], y = H[j][1] + D[j][1] - H[i][1] - D[i][1], d = Math.hypot(x, y), m = (FLOWERS[L[i].f].size + FLOWERS[L[j].f].size) * near * Math.min(w[i], w[j]); if (d >= m) continue;
     const f = (m - d) * .28, ux = d > 1 ? x / d : (L[j].a >= L[i].a ? 1 : -1), uy = d > 1 ? y / d : 0; D[i][0] -= ux * f; D[i][1] -= uy * f; D[j][0] += ux * f; D[j][1] += uy * f; }
-  L.forEach((s, i) => { const m = Math.hypot(...D[i]), k = m > 1 ? 96 * Math.tanh(m / 96) / m : 1, e = dt === undefined ? 1 : 1 - Math.exp(-dt * 13); s.o ??= [0, 0]; s.o = [lerp(s.o[0], D[i][0] * k, e), lerp(s.o[1], D[i][1] * k, e)]; }); return L;
+  L.forEach((s, i) => { const m = Math.hypot(...D[i]), k = m > 1 ? 96 * Math.tanh(m / 96) / m : 1, to = [D[i][0] * k, D[i][1] * k]; if (dt === undefined || (!s.o && !s.from && !s.drop)) { s.o = to; return; } s.o ??= [0, 0]; const x = to[0] - s.o[0], y = to[1] - s.o[1], d = Math.hypot(x, y); if (d < .01) return; const go = Math.min(1 - Math.exp(-dt * 8), 190 * dt / d); s.o = [s.o[0] + x * go, s.o[1] + y * go]; }); return L;
 }
 /** 链接里存的是长度系数 r，画面里用像素 R */
 export const toR = r => r * 100;

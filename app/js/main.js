@@ -76,7 +76,7 @@ function wrapStep(v, ls, P, t) {
   if (inWrap(v)) { if (!wr.off && !swapTo && !wr.busy && !wr.done) { wr.setStyle(styleOf()); wr.start().byHand = v === 'wrap'; } if (v === 'write' && wr.busy) wr.hurry(); } else if (wr.slide > 0 || wr.sig >= 0) { swapTo = ''; if (!wr.off) wr.undo(); }
   if (tieP) { const vx = (P.x - tieP.x) / dt / P.z, vy = (P.y - tieP.y) / dt / P.z; tieA = [lerp(tieA[0], clamp((vx - tieV[0]) / dt, -3e3, 3e3), .5), lerp(tieA[1], clamp((vy - tieV[1]) / dt, -3e3, 3e3), .5)]; tieV = [vx, vy]; } tieP = { x: P.x, y: P.y }; const still = Math.hypot(...tieA) < 40; // 花束自己被挪动时，花和丝带会跟着甩
   wr.step(dt, still ? [0, 0] : [tieA[0] / 100 * .5, -tieA[1] / 100 * .5]);
-  art.settle(ls.filter(s => !s.gone && !s.out).concat(held?.at && mode === 'bunch' ? { ...held.at, f: held.f, w: held.q * .9, o: [0, 0] } : []), dt); const f = clamp(wr.folded) * art.snug(worn), sq = wr.near, go = Math.abs(sq[0]) + Math.abs(sq[1]) > .05; flex.step(dt, ls, s => art.placed(s, f, worn), { t, push: still ? [0, 0] : [tieA[0] * .35, -tieA[1] * .35], hand, shove: go ? (x, y) => { const v = sq[x < 0 ? 0 : 1], w = clamp(Math.abs(x) / 260); return [(x < 0 ? 1 : -1) * v * w * 300, Math.abs(v) * w * 60]; } : null });
+  art.settle(ls.filter(s => !s.gone && !s.out).concat(held?.at && mode === 'bunch' ? { ...held.at, f: held.f, w: held.q * .5, o: [0, 0] } : []), dt); const f = clamp(wr.folded) * art.snug(worn), sq = wr.near, go = Math.abs(sq[0]) + Math.abs(sq[1]) > .05; flex.step(dt, ls, s => art.placed(s, f, worn), { t, push: still ? [0, 0] : [tieA[0] * .35, -tieA[1] * .35], hand, shove: go ? (x, y) => { const v = sq[x < 0 ? 0 : 1], w = clamp(Math.abs(x) / 260); return [(x < 0 ? 1 : -1) * v * w * 300, Math.abs(v) * w * 60]; } : null });
 }
 let taken = -1; // 刚拿走的那一枝，原处先空着
 function put(f, place, from, m, drop = null) {
@@ -268,7 +268,7 @@ function shopFrame(now, t, v) {
 function carry() {
   held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); if (held.q > .995) held.q = 1; const q = ease(held.q), f = FLOWERS[held.f], pl = (held.at = fromPoint(drag.x + held.dx, drag.y + held.dy)), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.08, held.from === 'stem' ? 1 - Math.exp(-dt * 10) : q), ratio = Math.round(lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q) * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0); held.hz = to(held.hz ?? 0, 120, 9);
   const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
-  const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .055, -.24 * held.len, .24 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .16 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
+  const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .042, -.18 * held.len, .18 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .62 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
 }
 
 /* ---------- 影片播放 ---------- */

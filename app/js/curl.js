@@ -1,6 +1,6 @@
 // 卷边白纸和它自带的白绳：一整张压纹厚纸，右上角往后卷一道，再从右边绕到前面；细棉绳绕六圈，打个小结，绳尾留长。
 // 只有这张纸用得到。别的纸和丝带在 wrapgl.js、wrapsim.js 里，和这里互不相干。
-import { N } from './wrapgeo.js';
+import { N, posed } from './wrapgeo.js';
 import { TOP, curve, even } from './wrapsim.js';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), PI = Math.PI;
 
@@ -60,6 +60,25 @@ export function strand(G, key, s) {
   for (let i = 0, v = 0; i < n; i++) { const x = i / (n - 1) * s.len, tip = s.still ? 9 : s.len - x, r = rad * Math.sqrt(Math.max(0, Math.min(1, tip / rad + .02))), q = i * 3, dx = D[q], dy = D[q + 1], sl = D[q + 2] * .6, up = 1 / Math.sqrt(1 + sl * sl); for (let j = 0; j <= U; j++, v += 10) { const c = RING[j * 2], u = RING[j * 2 + 1]; V[v] = M[q] + dx * c * r; V[v + 1] = M[q + 1] + dy * c * r; V[v + 2] = M[q + 2] + u * r + (s.still ? 0 : x * .009); V[v + 3] = dx * c; V[v + 4] = dy * c; V[v + 5] = u * up; V[v + 6] = x; V[v + 7] = -c * .5; V[v + 8] = 0; V[v + 9] = 0; } }
   gl.bindBuffer(gl.ARRAY_BUFFER, R.vb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, V); return R;
 }
+/* ---------- 包 ----------
+ * 厚纸本来就带着弯：从后面把花托住，右边那一大片先摊在右手边，提起来绕到前面搭上；下摆跟着它一起过来，手一拢就打出褶。 */
+const OPEN = [[-94, 40], [-74, 36], [-54, 25], [-32, 12], [-10, 7], [8, 12], [22, 21], [30, 25], [30, 16], [21, 3], [10, -9], [5, -21], [13, -32], [28, -31], [42, -17], [54, -3], [68, 2], [84, 2], [102, 0], [122, -3], [143, -4], [164, -4], [185, -4]];
+const mix = (a, b, t) => a + (b - a) * t, soft = t => { t = clamp(t); return t * t * (3 - 2 * t); }, three = (s, t) => s[0] * (1 - t) * (1 - 2 * t) + s[1] * 4 * t * (1 - t) + s[2] * t * (2 * t - 1);
+/** 绕着一根轴转 */
+function spin(V, ax, a) { const c = Math.cos(a), s = Math.sin(a), [x, y, z] = ax; for (let i = 0; i < V.length; i += 3) { const u = V[i], v = V[i + 1], w = V[i + 2], d = (x * u + y * v + z * w) * (1 - c); V[i] = u * c + (y * w - z * v) * s + x * d; V[i + 1] = v * c + (z * u - x * w) * s + y * d; V[i + 2] = w * c + (x * v - y * u) * s + z * d; } }
+/** 下摆比上面慢半拍绕过来：上面那片搭到前面了，它才露出来 */
+const over = r => { const t = (r[1] - .30) / .70; return t < 1 ? soft(t) : t; };
+/** 花茎收进去多少：[扎口上面的, 扎口下面的] */
+export const tucked = ({ R, K }) => [soft((R.s[1] - .62) / .34), soft(K.s[1] * 1.15)];
+/** 现在包到哪一步，三片纸各是什么样 */
+export function wrapUp(G, st, { L, R, K, S }, set) {
+  const { b0, k0, k1 } = st.S, l = L.s, r = R.s, k = K.s, at = [...l, ...r, ...k, ...S.s].map(v => v.toFixed(4)).join(); if (st.at === at) return; st.at = at;
+  const m = b0.m, n = b0.n, h = Math.round((b0.turn - .05) * n); b0.open ??= posed(b0, OPEN).map((v, i) => (i < h ? 0 : v - b0.kap[i]));
+  G.bend(st, b0, i => (i < m ? three(l, (m - i) / m) : 1), 0, i => (i <= h ? 0 : b0.open[i] * (1 - three(r, (i - h) / (n - h)))));
+  G.bend(st, k0, () => mix(.45, 1, k[1]), 0);
+  const e = k1.n * 3, w = over(r); G.bend(st, k1, i => mix(.66, 1, three(k, Math.abs(i / k1.n - .5) * 2)), 0); if (Math.abs(1 - w) > 1e-3) { const A = Array.from(k1.out.D.subarray(e, e + 3)); spin(k1.out.D, A, (1 - w) * k1.door); spin(k1.out.N, A, (1 - w) * k1.door); G.lay(st, k1); } k1.under = w < .5;
+  const off = (...a) => clamp(1.25 - 5 * Math.max(...a.map(v => Math.abs(1 - v)))); set.b0 = off(l[0], l[1], l[2] * .6 + .4, r[0], r[1], r[2] * .6 + .4); set.k0 = off(k[1]); set.k1 = Math.min(off(k[0], k[1], k[2] * .6 + .4), off(w));
+}
 const O = [0, 0, 0, 0], CORD = [.918, .870, .787]; // 绳子的颜色：很浅的米白
 /** 和 wrapgl.js 的 draw 是一回事，只是这张纸前后是连着的一整张，光也分成直射和漫射两份 */
 export function paint(G, pass, o) {
@@ -75,7 +94,7 @@ export function paint(G, pass, o) {
   const rope = (R, ps) => { const u = rp.u; gl.uniform1i(u.uPass, ps); if (ps !== 2) { gl.uniform3fv(u.uA, CORD); gl.uniform1f(u.uFade, o.tieFade); } gl.bindVertexArray(R.vao); gl.drawElements(gl.TRIANGLES, R.count, gl.UNSIGNED_SHORT, 0); };
   if (o.shadow !== false) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, G.fb); gl.viewport(0, 0, G.SM, G.SM); gl.clear(gl.DEPTH_BUFFER_BIT); use(pp, 2); for (const s of st.list) if ((set[s.name] ?? 1) < 1) paper(s, 2); if (ribs.length) { use(rp, 2); ribs.forEach(r => rope(r, 2)); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); o.shadow = false; }
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, G.sh); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  use(pp, pass); for (const [kind, ps] of pass ? [['one', 5], ['flap', 1]] : [['skirt', 3], ['one', 4], ['flap', 0]]) st.list.filter(s => s.kind === kind).forEach(s => paper(s, ps));
+  use(pp, pass); const { b0, k0, k1 } = st.S, under = k1.under; for (const [s, ps] of under ? (pass ? [] : [[k0, 3], [k1, 3], [b0, 3]]) : pass ? [[b0, 5], [k1, 1]] : [[k0, 3], [b0, 4], [k1, 0]]) paper(s, ps); // 右边那片还没绕过来的时候，全都在花的后面
   gl.depthRange(0, 1 / 16); if (pass && ribs.length) { use(rp, 1); ribs.forEach(r => rope(r, 1)); } gl.depthRange(0, 1); return cv;
 }
 

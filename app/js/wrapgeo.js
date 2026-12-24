@@ -69,16 +69,22 @@ function spread(corners, S, n, L, D3) {
   for (let i = 0; i <= n; i++) { while (q < knots.length - 2 && i > knots[q + 1][0]) q++; const [ia, sa] = knots[q], [ib, sb] = knots[q + 1], wa = at(sa, L, W), wb = at(sb, L, W); out[i] = i === ia ? sa : i === ib ? sb : at(lerp(wa, wb, (i - ia) / (ib - ia)), W, L); }
   return out;
 }
-/** 从曲率还原截面。q(i) 是这一点现在弯了几成；flat 是摊平时贴着台面的方向 */
-export function unroll(sh, q, out, lay = 0) {
-  const { n, kap, h, m } = sh; let d = sh.D0[Math.min(m, n - 1)], t = sh.T;
+/** 从曲率还原截面。q(i) 是这一点现在弯了几成；flat 是摊平时贴着台面的方向；more(i) 是另外再弯多少 */
+export function unroll(sh, q, out, lay = 0, more = null) {
+  const { n, kap, h, m } = sh, K = more ? i => kap[i] * q(i) + more(i) : i => kap[i] * q(i); let d = sh.D0[Math.min(m, n - 1)], t = sh.T;
   if (lay > 0) { const f = unit([d[0], d[1], lerp(d[2], -.055, lay)]); let u = [t[0], t[1], t[2] * (1 - lay)]; const w = dot(u, f); u = unit([u[0] - f[0] * w, u[1] - f[1] * w, u[2] - f[2] * w]); d = f; t = u; }
   const put = (i, d, t) => { const nn = cross(d, t), k = i * 3; out.D[k] = d[0]; out.D[k + 1] = d[1]; out.D[k + 2] = d[2]; out.N[k] = nn[0]; out.N[k + 1] = nn[1]; out.N[k + 2] = nn[2]; };
   const go = (d, t, x) => { const c = Math.cos(x), s = Math.sin(x); return [[d[0] * c + t[0] * s, d[1] * c + t[1] * s, d[2] * c + t[2] * s], [t[0] * c - d[0] * s, t[1] * c - d[1] * s, t[2] * c - d[2] * s]]; };
   const turn = (d, t, a) => { const c = Math.cos(a), s = Math.sin(a), b = cross(d, t); return [t[0] * c + b[0] * s, t[1] * c + b[1] * s, t[2] * c + b[2] * s]; };
-  let a = d, b = t; put(m, a, b); for (let i = m; i < n; i++) { [a, b] = go(a, b, h[i]); if (i + 1 < n) { const g = kap[i + 1] * q(i + 1); put(i + 1, a, turn(a, b, g * .5)); b = turn(a, b, g); } else put(i + 1, a, b); }
-  a = d; b = t; for (let i = m; i > 0; i--) { b = turn(a, b, -kap[i] * q(i)); [a, b] = go(a, b, -h[i - 1]); put(i - 1, a, b); }
+  let a = d, b = t; put(m, a, b); for (let i = m; i < n; i++) { [a, b] = go(a, b, h[i]); if (i + 1 < n) { const g = K(i + 1); put(i + 1, a, turn(a, b, g * .5)); b = turn(a, b, g); } else put(i + 1, a, b); }
+  a = d; b = t; for (let i = m; i > 0; i--) { b = turn(a, b, -K(i)); [a, b] = go(a, b, -h[i - 1]); put(i - 1, a, b); }
   return out;
+}
+/** 同一张纸换一个姿势，每一点要弯多少。pts 是另一条截面，按同样的长短取点 */
+export function posed(sh, pts) {
+  const C = stroke(pts), L = [0]; for (let i = 1; i < C.length; i++) L.push(L[i - 1] + Math.acos(clamp(dot(C[i - 1], C[i]), -1, 1))); const D = [], K = new Float32Array(sh.n + 1); let k = 0;
+  for (const x of sh.s) { while (k < L.length - 2 && L[k + 1] < x) k++; const t = clamp((x - L[k]) / (L[k + 1] - L[k] || 1)); D.push(unit([0, 1, 2].map(j => lerp(C[k][j], C[k + 1][j], t)))); }
+  const tan = (a, b) => { const d = dot(a, b); return unit([b[0] - a[0] * d, b[1] - a[1] * d, b[2] - a[2] * d]); }; for (let i = 1; i < sh.n; i++) { const b = tan(D[i], D[i + 1]), q = tan(D[i], D[i - 1]), a = [-q[0], -q[1], -q[2]]; K[i] = Math.atan2(dot(cross(a, b), D[i]), dot(a, b)); } return K;
 }
 /** 纸面上的起伏：扎口上方勒出来的放射褶、压出来的折痕、纸边的外翻 */
 function dents(o, S) {
@@ -119,7 +125,7 @@ export function build(style, n = N) {
   } else if (style === 'curl') { // 一整张压纹纸：右上角往后卷一道 S，再从右边绕到前面
     add({ name: 'b0', kind: 'one', face: 1, dirs: stroke([[-94, 40], [-74, 36], [-54, 25], [-32, 12], [-10, 7], [8, 12], [22, 21], [30, 25], [30, 16], [21, 3], [10, -9], [5, -21], [13, -32], [28, -31], [42, -17], [53, 3], [54, 27], [40, 46], [14, 55], [-16, 52], [-36, 42], [-42, 30]]), rim: [[0, .7, 1], [1.7, 5.9, 1], [3.6, 5.35], [5.4, 5.35], [6.6, 5.6], [7.6, 6.0], [9, 6.35], [10.2, 6.75], [11.2, 7.4], [13, 9.1, 1], [14.6, 6.0], [16, 4.6], [17.4, 3.3], [18.8, 2.5], [21, 1.9, 1]], lip: [[14, 0], [16, .32], [18, .24], [20, 0]], pinAt: 4, turnAt: 14.6, seed: 51, creases: 3, crisp: .4, folds: 9, gather: .05 });
     add({ name: 'k0', kind: 'skirt', face: 1, sgn: -1, a: .50, curve: bent([[-.70, .05], [-.51, -.11, .14], [-.26, -.15, .15], [.02, -.13, .15], [.30, -.15, .15], [.53, -.10, .14], [.72, .05]]), poly: [[0, 2.2], [.28, 2.7], [.58, 3.25], [.80, 2.75], [1, 2.2]], z0: -.10, seed: 53, creases: 3, soft: .012, top: .04 });
-    add({ name: 'k1', kind: 'flap', face: 1, flap: 'L', pin: 0, sgn: -1, a: .50, curve: bent([[.10, -.09], [-.49, -.09, .06], [-.66, .04, .07], [-.50, .19, .07], [-.33, .07, .07], [-.15, .25, .08], [.04, .09, .07], [.21, .25, .08], [.38, .09, .07], [.52, .19, .06], [.67, .06]]), poly: [[0, 2.2], [.34, 2.55], [.62, 2.85], [.84, 2.75], [1, 2.25]], z0: .02, seed: 52, creases: 3, folds: 6, gather: .05, soft: .010, top: .04 });
+    add({ name: 'k1', kind: 'flap', face: 1, flap: 'L', pin: .56, door: 2.9, sgn: -1, a: .50, curve: bent([[.10, -.09], [-.49, -.09, .06], [-.66, .04, .07], [-.50, .19, .07], [-.33, .07, .07], [-.15, .25, .08], [.04, .09, .07], [.21, .25, .08], [.38, .09, .07], [.52, .19, .06], [.67, .06]]), poly: [[0, 2.2], [.34, 2.55], [.62, 2.85], [.84, 2.75], [1, 2.25]], z0: .02, seed: 52, creases: 3, folds: 6, gather: .05, soft: .010, top: .04 });
   } else { // 一整张牛皮纸斜着卷，硬折痕，花茎露在下面
     add({ name: 'b0', kind: 'back', face: 1, curve: bent([[-1.02, .12], [-.78, -.03, .02], [-.30, -.10], [.24, -.10], [.80, -.02, .02], [1.06, .13]]), poly: [[0, 4.6], [.30, 6.2], [.54, 7.5], [.80, 5.9], [1, 4.4]], z0: -.20, seed: 23, creases: 16, crisp: 1.25, soft: .012 });
     const L = bent([[.02, -.06], [-.70, -.04, .04], [-.80, .20, .05], [-.62, .44, .10], [.02, .50, .2], [.44, .47]]), R = bent([[-.02, -.07], [.74, -.05, .04], [.84, .21, .05], [.66, .47, .10], [.0, .545, .2], [-.56, .50]]);

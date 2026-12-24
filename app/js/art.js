@@ -222,7 +222,7 @@ function stack(L) {
 const LACY = new Set(['gyps', 'lavender'].map(id => FLOWERS.findIndex(f => f.id === id)));
 /** stems: [{f,a,R,m,s,p,from}]。p 是放进来的进度（0 到 1） */
 const plumpOf = (stems, paper) => lerp(1.2, 1, clamp((stems.reduce((n, s) => n + (s.w ?? clamp(s.p ?? 1)), 0) - 6) / 8)) * holdOf(paper).k; // 花少的时候每朵画大一点
-function collar(c, wrap, paper) { if (wrap > .01) { const [fk, fy] = holdOf(paper).foot ?? [1, 420], e = wrap, q = (a, b) => lerp(a, b, e); c.beginPath(); [[-900, -1100], [-900, q(0, -460)], [q(-900, -250), q(0, -235)], [q(-900, -50), q(0, -8)], [q(-900, -fk * fy), q(420, fy)], [q(900, fk * fy), q(420, fy)], [q(900, 50), q(0, -8)], [q(900, 250), q(0, -235)], [900, q(0, -460)], [900, -1100]].forEach(p => c.lineTo(...p)); c.closePath(); c.save(); c.clip(); } } // 扎口附近的叶子收进纸里
+function collar(c, [e, low], paper) { if (e > .01 || low > .01) { const [fk, fy] = holdOf(paper).foot ?? [1, 420], q = (a, b) => lerp(a, b, e), u = (a, b) => lerp(a, b, low); c.beginPath(); [[-900, -1100], [-900, q(0, -460)], [q(-900, -250), q(0, -235)], [q(-900, -50), q(0, -8)], [u(-900, -fk * fy), u(420, fy)], [u(900, fk * fy), u(420, fy)], [q(900, 50), q(0, -8)], [q(900, 250), q(0, -235)], [900, q(0, -460)], [900, -1100]].forEach(p => c.lineTo(...p)); c.closePath(); c.save(); c.clip(); return true; } } // 扎口附近的叶子收进纸里
 const TOP = 120; // 拎在花束上面的那枝，离下面的花有多高
 /** 按高低来画的那一套要的清单：每一枝在哪、多高、朝哪边歪。备不齐就返回 null，用老办法画 */
 function plan(P, stems, held, { t, sway, lift, wrap, paper }) {
@@ -293,9 +293,9 @@ export function drawBouquet(c, P, stems, { t = 0, sway = 0, wr = null, paper = '
   let a0 = 0, b0 = 0, w = Math.round(WL * z), h = Math.round(T * z); if (view) { const m = 120 * z, X = P.x - WL / 2 * P.z, Y = P.y - UP * P.z; a0 = Math.max(0, Math.floor((view[0] - X) / S - m)); b0 = Math.max(0, Math.floor((view[1] - Y) / S - m)); w = Math.min(w, Math.ceil((view[2] - X) / S + m)) - a0; h = Math.min(h, Math.ceil((view[3] - Y) / S + m)) - b0; if (w < 2 || h < 2) return !!pl; } // 屏幕外面的不画
   if (!layer || layer.width < w || layer.height < h) layer = mk(Math.max(w, layer?.width || 0), Math.max(h, layer?.height || 0));
   const g = layer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w + 2, h + 2); g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
-  const o = { w, h, z, ox: z * WL / 2 - a0, oy: z * UP - b0, tone, rib, paper, band }, home = () => g.setTransform(z, 0, 0, z, o.ox, o.oy); if (wr) wrapLayer(g, 0, wr, o); home(); collar(g, fold, paper);
-  const top = pl && bloom.paint(g, pl.L, { cast: fold > .01 ? { z: -110, a: fold * .9 } : 0, lim: [w, h] }), air = pl ? pl.air : drawStems(g, P, stems, { t, sway, lift, wrap: fold, big, paper }); if (fold > .01) g.restore(); home();
-  if (fold < .3 && !(wr?.sig > .25) && stems.filter(s => (s.p ?? 1) > .9).length > 1) twine(g);
+  const o = { w, h, z, ox: z * WL / 2 - a0, oy: z * UP - b0, tone, rib, paper, band }, home = () => g.setTransform(z, 0, 0, z, o.ox, o.oy); if (wr) wrapLayer(g, 0, wr, o); home(); const hid = wr ? wr.tucked.map(v => clamp(v) * snug(paper)) : [0, 0], cut = collar(g, hid, paper);
+  const top = pl && bloom.paint(g, pl.L, { cast: fold > .01 ? { z: -110, a: fold * .9 } : 0, lim: [w, h] }), air = pl ? pl.air : drawStems(g, P, stems, { t, sway, lift, wrap: fold, big, paper }); if (cut) g.restore(); home();
+  if ((holdOf(paper) === CURL ? hid[0] < .98 : fold < .3) && !(wr?.sig > .25) && stems.filter(s => (s.p ?? 1) > .9).length > 1) twine(g);
   if (wr) { g.setTransform(1, 0, 0, 1, 0, 0); wrapLayer(g, 1, wr, o); }
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; const gx = u => u * WL * z - a0, gy = v => v * T * z - b0, l = g.createLinearGradient(gx(.2), gy(.08), gx(.85), gy(.9)); l.addColorStop(0, 'rgba(255,250,236,.10)'); l.addColorStop(.4, 'rgba(255,250,236,0)'); l.addColorStop(1, `rgba(${SH},.20)`); g.fillStyle = l; g.fillRect(0, 0, w, h); g.restore();
   c.save(); c.globalAlpha *= alpha; const X = P.x - o.ox * S, Y = P.y - o.oy * S, DW = w * S, DH = h * S;

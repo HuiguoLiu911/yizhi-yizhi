@@ -132,7 +132,7 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
 #cover .soft{font-size:15px}#cover .btn{flex:0 0 auto;padding:0 36px}
 #giftEnd{animation:up .9s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{opacity:0;transform:translateY(14px)}}
-#tagTitle{margin-left:-.5em;margin-bottom:4px}
+#tagTitle{text-indent:-.5em;margin-bottom:4px}
 #tag p{font-size:15px;line-height:1.6}
 #talkSay{font-size:34px;line-height:1.26;white-space:pre-line;text-wrap:balance;max-height:34vh;overflow:auto}
 #talkSay.long{font-size:25px;line-height:1.4;text-wrap:wrap}
@@ -169,4 +169,6 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
   .top{top:46px}#steps{top:4px}#tip,#fline{font-size:15px}#note input{font-size:26px}.sw i{height:46px}#ribbons i{height:22px}fieldset+fieldset{margin-top:8px}#band{height:50px;margin-top:6px}#cap .acts{margin-top:6px}
   .card{font-size:23px;padding:14px 20px 10px}#giftLead{font-size:26px}#talkSay{font-size:29px}#talkSay.long{font-size:22px}.list button,summary{min-height:46px}
 }
+#turn{display:none}
+@media (orientation:landscape) and (max-height:480px) and (min-width:560px) and (pointer:coarse){#turn{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:var(--ground);font-size:20px}} /* 手机横着放不下：请人竖过来 */
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}

@@ -4,15 +4,15 @@ import * as art from './art.js';
 import { buildFilm, hesitations, defaultHidden } from './film.js';
 import * as music from './music.js';
 import { ac, bus, wake, alive as sounding } from './sound.js';
-import { exportMp4 } from './export.js';
-import { drawSheet } from './sheet.js';
+import { image } from './pull.js';
+import { awake } from './awake.js';
 import { demoSession } from './demo.js';
 import { Take, Wrapping, never } from './wrap.js';
 import { Flex } from './flex.js';
 
 const $ = id => document.getElementById(id), { W, GAP, clamp, lerp, ease, easeOut, easeInOut } = art;
 const cv = $('stage'), cx = cv.getContext('2d', { alpha: false }), css = (k, v) => document.documentElement.style.setProperty(k, v);
-const cur = () => document.body.dataset.view, view = v => { document.body.dataset.view = v; layout(); steps(); };
+const cur = () => document.body.dataset.view, view = v => { document.body.dataset.view = v; layout(); steps(); mark(v); };
 let mode = 'row'; const setMode = m => { mode = document.body.dataset.mode = m; };
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), LAST = FLOWERS.length - 1;
 
@@ -48,7 +48,7 @@ let ses = S.newSession(), stems = [], nextId = 1, pos = 0, target = 0, vel = 0, 
 let clock = 0, lastTick = 0, lastTouch = 0, lookAt = -1, lookFrom = 0, held = null, drag = null, sel = null, lift = null, strum = false, wheel = 0, askAt = 0;
 const poke = () => (lastTouch = performance.now());
 function tick(now) { const d = now - lastTick; lastTick = now; if (d < 1000 && now - lastTouch < 60000 && cur() === 'shop') clock += d; }
-const rec = o => ses.ev.push({ t: Math.round(clock), ...o });
+const rec = o => { ses.ev.push({ t: Math.round(clock), ...o }); keep(); };
 function closeLook() { if (lookAt >= 0) { const d = Math.min(60000, clock - lookFrom); if (d >= 3000 && ses.ev.length < 260) { ses.ev.push({ t: Math.round(lookFrom), k: 'look', f: lookAt, d: Math.round(d) }); ses.ev.sort((a, b) => a.t - b.t); } } lookAt = -1; }
 const centre = () => clamp(Math.round(pos), 0, LAST);
 const rowTop = () => (wide() ? 150 : 296), rowBottom = () => (wide() ? H - 130 : footTopRow - 40); let footTopRow = 1500;
@@ -88,13 +88,15 @@ function giveBack(s) { s.gone = { x: W / 2, y: H + 700, rot: s.a * .5, r: FLOWER
 const alive = () => stems.filter(s => !s.gone);
 
 /* ---------- 看花束：给哪一枝写句话 ---------- */
+/** 名字短就直接叫名字，长了或者没写就说 TA */
+const named = s => (ses.to && [...ses.to].length <= 4 ? s.replace(/ ?TA ?/g, ses.to) : s);
 const PROMPTS = ['为什么是它', '它像 TA 的哪一点', '看到它想起什么', '想对 TA 说半句什么'];
-function ask(s) { keepSay(); sel = s; lift = { s: s.s, q: 0 }; askAt = performance.now(); $('say').value = ses.says[s.s] || ''; $('say').placeholder = PROMPTS[(s.s - 1) % PROMPTS.length]; note(); }
+function ask(s) { keepSay(); sel = s; lift = { s: s.s, q: 0 }; askAt = performance.now(); $('say').value = ses.says[s.s] || ''; $('say').placeholder = named(PROMPTS[(s.s - 1) % PROMPTS.length]); note(); }
 function keepSay() { if (!sel) return; const v = $('say').value.trim(); if (v) ses.says[sel.s] = v; else delete ses.says[sel.s]; }
 function unselect() { sel = null; lift = null; if (document.activeElement === $('say')) $('say').blur(); note(); }
 function note() {
   const n = alive().length; $('say').hidden = $('putBack').hidden = !sel; $('toWrap').hidden = n < 3; $('more').hidden = full(); $('more').classList.toggle('line', !sel && n >= 3); $('toWrap').classList.toggle('line', !!sel);
-  $('nname').textContent = sel ? FLOWERS[sel.f].cn : n ? `${n} 枝` : '还没有花'; $('nline').textContent = sel ? '写一句，TA 会在影片里看到。不写也行。' : n ? advise() || '点一枝写句话，拖动可以换位置。' : '回去挑一枝。';
+  $('nname').textContent = sel ? FLOWERS[sel.f].cn : n ? `${n} 枝` : '还没有花'; $('nline').textContent = sel ? named('写一句，TA 会在影片里看到。不写也行。') : n ? advise() || '点一枝写句话，拖动可以换位置。' : '回去挑一枝。';
 }
 function toRow() { keepSay(); unselect(); setMode('row'); poke(); refresh(); }
 $('note').onsubmit = e => { e.preventDefault(); wake(); toRow(); };
@@ -114,11 +116,11 @@ let shown = -1;
 function label(force) { const i = centre(); if (i === shown && !force) return; shown = i; const f = FLOWERS[i]; $('fname').textContent = f.cn; $('fline').textContent = f.line; $('prev').disabled = i === 0; $('next').disabled = i === LAST; $('take').disabled = full(); $('scrub').value = i; $('scrub').setAttribute('aria-valuetext', `${f.cn}，第 ${i + 1} 种，共 ${FLOWERS.length} 种`); for (const d of [0, 1, -1]) art.loadBig(i + d); }
 
 /* ---------- 色带：26 种花各裁一条，划到哪里就看哪一枝 ---------- */
-const strip = $('strip'), sg = strip.getContext('2d'), petals = new Image(); let stripKey = ''; petals.onload = () => (stripKey = ''); petals.src = 'img/band.webp'; // 每种花最干净的一小片花瓣，40×132 一格
+const strip = $('strip'), sg = strip.getContext('2d'), img = image('img/band.webp').then(i => { petals = i; stripKey = ''; }, () => {}); let stripKey = '', petals = null; // 每种花最干净的一小片花瓣，40×132 一格
 function drawStrip() {
   const w = strip.clientWidth, h = strip.clientHeight, have = new Set(alive().map(s => s.f)), key = `${w}|${h}|${pos.toFixed(2)}|${[...have]}`; if (!w || key === stripKey) return; stripKey = key;
   strip.width = w * dpr; strip.height = h * dpr; sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high'; const cw = w / FLOWERS.length, base = h - 9;
-  FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals.complete && petals.naturalWidth) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
+  FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
 }
 $('scrub').oninput = e => { wake(); poke(); target = +e.target.value; };
 
@@ -129,16 +131,41 @@ tabs.forEach(b => (b.onclick = () => go(b.dataset.go)));
 let going = false;
 async function go(v) {
   const from = cur(); if (going || !STEPS.includes(from)) return; wake(); poke(); if (v !== 'shop' && alive().length < 3) { $('tip').textContent = `再挑 ${3 - alive().length} 枝就能包起来。`; return; }
-  if (v === from) { if (v === 'shop' && mode !== 'row') toRow(); return; } going = true;
+  if (v === from) { if (v === 'shop' && mode !== 'row') toRow(); return; } going = true; keep(true);
   try {
     if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') crinkle(.8, .1); }
     if (from === 'write') readCard(); if (from === 'send') { stopSound(); film = null; playing = false; }
     if (v === 'shop') { setMode('bunch'); view('shop'); refresh(); }
     if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); for (const p in art.PAPER_SET) art.loadWraps(p, ses.ribbon).catch(() => {}); }
-    if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); }
-    if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA'}会收到这个。`; $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); fhNow = 0; view('send'); }
+    if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); fitFrom(); }
+    if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA '}会收到这个。`; $('hesFor').textContent = named('给 TA 看哪些犹豫'); for (const f of ['export', 'sheet']) import(`./${f}.js`).catch(() => {}); $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); fhNow = 0; view('send'); }
   } finally { going = false; }
 }
+
+/* ---------- 留稿：挑到一半来电话、切去微信、刷新一下，花都还在。只存在自己这台手机上 ---------- */
+const DRAFT = 'yizhi-draft'; let keepT = 0;
+function keep(now) {
+  clearTimeout(keepT); if (now !== true) { keepT = setTimeout(keep, 500, true); return; }
+  if (!STEPS.includes(cur()) || !ses.ev.some(e => e.k === 'put')) return; if (cur() === 'write') readCard(); keepSay();
+  try { alive().length ? localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), clock: Math.round(clock), nextId, f: centre(), view: cur(), ses })) : localStorage.removeItem(DRAFT); } catch {}
+}
+function draft() { // 两周以内、现在还认得的才算
+  try { const d = JSON.parse(localStorage.getItem(DRAFT)), s = d.ses; return Date.now() - d.at < 12096e5 && s.v === 3 && s.ev.every(e => !(e.f > LAST)) && art.PAPER_SET[s.paper] && art.RIBBON_SET[s.ribbon] && S.stemsAt(s.ev).length ? d : null; } catch { return null; }
+}
+addEventListener('pagehide', () => keep(true)); document.addEventListener('visibilitychange', () => document.hidden && keep(true)); document.addEventListener('input', () => keep());
+
+/* ---------- 手机的返回键：回上一步，不是离开 ---------- */
+let popping = false; const wait = ms => new Promise(r => setTimeout(r, ms));
+function mark(v) { if (!popping && history.state?.v !== v) history[history.state?.v ? 'pushState' : 'replaceState']({ v }, ''); }
+addEventListener('popstate', async e => {
+  const v = e.state?.v; if (!v) return; while (going) await wait(50); const from = cur(); popping = true;
+  try {
+    if (STEPS.includes(v) && STEPS.includes(from)) await go(v);
+    else if (v === 'door' && from === 'shop' && mode !== 'row') { toRow(); history.pushState({ v: 'shop' }, ''); } // 正看着花束或铺开的花：先回到那一排
+    else if (v === 'door' && from !== 'door') { keep(true); if (from === 'shop') { unselect(); closeLook(); } stopSound(); film = gift = peel = tug = null; playing = false; atDoor(); }
+    if (history.state?.v !== cur()) history.replaceState({ v: cur() }, '');
+  } finally { popping = false; }
+});
 
 /* ---------- 手势 ---------- */
 const hitStem = (x, y) => { const P = bunchP; let best = null; for (const s of alive()) { const [hx, hy] = art.headAt(s), d = Math.hypot((x - P.x) / P.z - hx, (P.y - y) / P.z - hy) / FLOWERS[s.f].size; if (d < 1.05 && (!best || d < best.d)) best = { d, s }; } return best?.s; };
@@ -242,8 +269,9 @@ function playBox(x, y, w, h) { // 影片上盖一个看不见的按钮：点一�
 }
 $('play').onclick = () => { wake(); if (!film) return; if (playing) { playing = false; stopSound(); } else if (filmT >= film.dur) preview(); else { tune = ac ? music.player(ac, film.score, filmT) : null; playing = true; filmLast = performance.now(); } };
 function playFilm(now) {
+  awake('film', playing);
   const step = Math.min(.1, (now - filmLast) / 1000); filmLast = now;
-  if (playing && filmT > film.T.rew - .15 && !film.set()) { if (!film.hold) { film.hold = true; stopSound(); film.full(); } } // 手机太慢，包装那几秒还没算好：花束先停在这儿，好了再往下放
+  if (playing && filmT > film.T.rew - .15 && !film.set()) { if (!film.hold) { const f = film; f.hold = true; stopSound(); f.full().catch(() => setTimeout(() => (f.hold = false), 2000)); } } // 花还没到齐，或者包装那几秒还没算好：花束先停在这儿，好了再往下放
   else if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
     film.hold = false; if (ac && tune?.ctx !== ac) tune = music.player(ac, film.score); const on = sounding(); // 影片自己往前走；声音的时钟真的在走时才跟着它对齐
     if (tune && on) { tune.t0 ??= ac.currentTime - filmT + .05; if (filmT - (ac.currentTime - tune.t0) > .25) tune.t0 = ac.currentTime - filmT; filmT = Math.max(filmT, ac.currentTime - tune.t0); tune.pump(filmT); } else filmT += step;
@@ -258,7 +286,7 @@ function playFilm(now) {
   art.drawTable(cx, mood); cx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [b, oy, a] of [[60, 26, .26], [16, 7, .24], [3, 1.5, .3]]) { cx.save(); cx.shadowColor = `rgba(46,38,52,${a})`; cx.shadowBlur = b * dpr; cx.shadowOffsetX = oy * .5 * dpr; cx.shadowOffsetY = oy * dpr; cx.fillStyle = '#ccc'; cx.fillRect(x, y, fw, fh); cx.restore(); } cx.drawImage(off, x, y, fw, fh); // 像一张刚洗出来的照片，放在台面上
 }
 async function startFilm(s) { stopSound(); const f = buildFilm(s); await f.full(); film = f; filmT = 0; giftSel = null; tune = ac ? music.player(ac, f.score) : null; playing = true; filmLast = performance.now(); }
-function stopSound() { tune?.stop(); tune = null; }
+function stopSound() { tune?.stop(); tune = null; awake('film', false); }
 
 /* ---------- 包花、写卡片 ---------- */
 function swatches(id, set, key, nameId) {
@@ -269,6 +297,7 @@ let hintKey = '', hintAt = 0; // 桌上那句提示：该折哪边、丝带能�
 function foldHint(v) { if (v !== 'wrap') { hintKey = ''; return; } const n = wr.next, k = n || (wr.done && wr.byHand && !hintAt ? 'pull' : wr.sig >= 0 && hintAt ? 'pull' : ''); if (k === hintKey) return; hintKey = k; if (k === 'pull') hintAt = 1; $('foldTip').textContent = k === 'L' ? '把左边的纸折过来。' : k === 'R' ? '再折右边。' : k === 'pull' ? (never() ? '花可以碰一碰。' : '丝带可以拉一拉，花也能碰。') : ''; }
 $('toWrap').onclick = () => go('wrap'); $('toWrite').onclick = () => go('write'); $('toSend').onclick = () => go('send');
 const grow = () => { const c = $('card'); c.style.height = 'auto'; c.style.height = `${c.scrollHeight}px`; }; $('card').oninput = grow;
+const fitFrom = () => { const e = $('from'), s = e.style; s.fontSize = ''; const q = e.clientWidth / e.scrollWidth; if (q < 1) s.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * q * .97}px`; }; $('from').oninput = fitFrom; // 名字长就写小一点
 const readCard = () => { ses.card = $('card').value.trim(); ses.from = $('from').value.trim(); };
 
 /* ---------- 发送 ---------- */
@@ -289,8 +318,17 @@ function flash(b, text, ms = 2600) { const el = b.querySelector('i') ?? b; clear
 async function copy(b) { try { await navigator.clipboard.writeText(link); flash(b, '复制好了'); $('msg').textContent = local ? '现在是本机预览，这个链接只有这台电脑能打开。' : ''; } catch { $('msg').textContent = '浏览器不让复制。长按下面这行自己选：' + link; } }
 $('copy').onclick = () => copy($('copy'));
 $('share').onclick = async () => { if (!canShare) return copy($('share')); try { await navigator.share({ title: ses.to ? `给${ses.to}的花` : '给你的花', text: '我一枝一枝给你挑了一束花。', url: link }); } catch (e) { if (e.name !== 'AbortError') copy($('copy')); } };
-$('mp4').onclick = async () => { const b = $('mp4'); if (again(b)) return; b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.full(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); await hand2(b, blob, `给${ses.to || 'TA'}的花.mp4`, `存好了，${(blob.size / 1e6).toFixed(1)} MB`); if (blob.silent) $('msg').textContent = '这台手机存下来的视频没有声音。想让 TA 听到，发链接。'; } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
-$('sheet').onclick = async () => { if (again($('sheet'))) return; const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => hand2($('sheet'), b, `花店单子-给${ses.to || 'TA'}.png`, '存好了，发给花店')); };
+$('mp4').onclick = async () => {
+  const b = $('mp4'), msg = s => ($('msg').textContent = named(s)); if (again(b)) return; b.disabled = true; stopSound(); playing = false; awake('mp4', true); msg('存好之前，先停在这一页。');
+  let away = false; const gone = () => (away ||= document.hidden); document.addEventListener('visibilitychange', gone);
+  try {
+    const s = outgoing(), f = buildFilm(s), { exportMp4 } = await import('./export.js'); await f.full(); flash(b, '正在配音乐', 0);
+    const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); msg(''); await hand2(b, blob, `给${ses.to || 'TA'}的花.mp4`, `存好了，${(blob.size / 1e6).toFixed(1)} MB`);
+    if (blob.silent) msg('这台手机存下来的视频没有声音。想让 TA 听到，发链接。');
+  } catch (e) { console.error(e); flash(b, '没存成', 6000); msg(away ? '刚才离开了一下，没存完。再点一次，存好之前停在这一页。' : /^no /.test(e.message) ? '这个浏览器存不了视频。发链接，TA 一样看得到。' : '没存成。再点一次试试，或者先发链接。'); }
+  document.removeEventListener('visibilitychange', gone); awake('mp4', false); b.disabled = false;
+};
+$('sheet').onclick = async () => { if (again($('sheet'))) return; try { const s = outgoing(), { drawSheet } = await import('./sheet.js'), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => hand2($('sheet'), b, `花店单子-给${ses.to || 'TA'}.png`, '存好了，发给花店')); } catch (e) { console.error(e); flash($('sheet'), '没存成，再点一次', 4000); } };
 /** 手机上交给系统的分享面板：能存进相册，也能直接发微信。做得太久、系统嫌不是刚点的，就请人再点一下 */
 const kept = new Map(), phone = matchMedia('(pointer:coarse)').matches;
 async function hand2(b, blob, name, done) {
@@ -325,7 +363,7 @@ async function openIt() { wake(); if (!peel || peel.go) return; $('cover').class
 $('open').onclick = openIt;
 let giftRoom; // 展签从哪里开始，花束就停在它上面
 function measure() { if (!gift || !film) return; const e = $('giftEnd'), was = e.hidden; e.style.visibility = 'hidden'; e.hidden = false; const fr = film.frame(cx); giftRoom = e.getBoundingClientRect().top * dpr / fr.sc - 46; e.hidden = was; e.style.visibility = ''; }
-function fillTag() { talk(null); $('readCard').hidden = !gift.card; const n = Object.keys(gift.says).length; $('giftHint').textContent = n ? '点一枝看原因。手指划过去，花会响。' : '手指从花上划过去，花会响。'; $('tagTitle').textContent = film.title; $('tagSign').textContent = film.sign; $('tagMat').textContent = film.mat; $('tagStay').textContent = film.stay; measure(); }
+function fillTag() { talk(null); $('readCard').hidden = !gift.card; const n = Object.keys(gift.says).length; $('giftHint').textContent = n ? '点一枝看原因。手指划过去，花会响。' : '手指从花上划过去，花会响。'; $('tagTitle').textContent = film.title; $('tagSign').replaceChildren(...film.sign.match(/[^，]+，?/g).map(x => { const e = document.createElement('span'); e.style.display = 'inline-block'; e.textContent = x; return e; })); /* 名字、日期、时间各自不拆开 */ $('tagMat').textContent = film.mat; $('tagStay').textContent = film.stay; measure(); }
 function endGift() { fillTag(); $('giftEnd').hidden = false; }
 function talk(name, s) { showCard(false); $('tag').hidden = !!s; $('talk').hidden = !s; if (s) { $('talkName').textContent = name; $('talkSay').textContent = s; $('talkSay').classList.toggle('long', s.length > 30); } }
 function showCard(on) { $('giftCard').hidden = !on; $('readCard').textContent = on ? '收起卡片' : '看卡片'; $('giftHint').hidden = on; if (on) { $('tag').hidden = $('talk').hidden = true; $('gcTo').textContent = gift.to ? `${gift.to}：` : ''; $('gcSay').textContent = gift.card; $('gcFrom').textContent = gift.from; } }
@@ -338,21 +376,38 @@ function tapGift(e, sliding) { // 点一枝看它的话；手指划过去，花�
 }
 
 /* ---------- 进门 ---------- */
-$('doorForm').onsubmit = e => { e.preventDefault(); wake(); ses = S.newSession(); ses.to = $('to').value.trim(); stems = []; nextId = 1; clock = 0; lookAt = -1; target = 0; pos = 1.3; enter = 0; cam = grid = 0; pose = null; crinkle(.6, .05); [62, 69, 74].forEach((m, i) => ac && music.key(ac, bus, ac.currentTime + .05 + i * .16, m, .34)); paint(art.moodAt(ses.at)); $('to').blur(); setMode('row'); view('shop'); poke(); refresh(); };
-$('seeDemo').onclick = () => { wake(); openGift(demoSession()); };
+const go1 = $('doorForm').querySelector('.btn'), lead = $('door').querySelector('.lead'), LEAD = lead.textContent, DEMO = $('seeDemo').textContent; let left = null; // 上次没挑完的那一束
+function sayDoor(d) { left = d; const n = d && S.stemsAt(d.ses.ev).length, to = d?.ses.to; lead.textContent = d ? `上次${to ? `给${to}` : ''}挑了 ${n} 枝，都还留着。` : LEAD; go1.textContent = d ? '继续' : '开始挑'; $('seeDemo').textContent = d ? '另挑一束' : DEMO; $('to').value = to ?? ''; }
+function atDoor() { document.title = '一枝一枝'; paint(art.moodAt(Date.now())); doorQ = 0; sayDoor(draft()); view('door'); }
+/** 门先开，其余的花在后面接着到。人比花快，就在按钮上等一下 */
+let stock = null, here = 0, stocked = false;
+const fetchRest = () => { stock = Promise.all([art.loadFlowers(undefined, p => (here = p)), art.loadCard(), art.loadFonts(FLOWERS.map(f => f.cn).join('') + document.body.textContent)]).then(() => { stocked = true; }); stock.catch(() => (stock = null)); return stock; };
+async function arrived(b) {
+  if (stocked) return true; const was = b.textContent, say = () => (b.textContent = `花正在到，${Math.round(here * 100)}%`); b.disabled = true; say(); const id = setInterval(say, 200);
+  try { await (stock ?? fetchRest()); return true; } catch { lead.textContent = '花没有取到。看看网络，再点一次。'; return false; } finally { clearInterval(id); b.textContent = was; b.disabled = false; }
+}
+$('doorForm').onsubmit = async e => {
+  e.preventDefault(); if (go1.disabled) return; wake(); $('to').blur(); if (!(await arrived(go1))) return; const d = left; left = null; film = back = held = null; taken = -1;
+  ses = d ? d.ses : S.newSession(); ses.to = $('to').value.trim(); stems = d ? S.stemsAt(ses.ev).map(s => ({ ...s, R: art.toR(s.r), p: 1 })) : []; nextId = d ? d.nextId : 1; clock = d ? d.clock : 0; lookAt = -1; target = d ? clamp(d.f, 0, LAST) : 0; pos = target > LAST - 2 ? target - 1.3 : target + 1.3; enter = 0; cam = grid = 0; pose = null;
+  crinkle(.6, .05); [62, 69, 74].forEach((m, i) => ac && music.key(ac, bus, ac.currentTime + .05 + i * .16, m, .34)); paint(art.moodAt(ses.at)); sel = null; setMode('row'); view('shop'); poke(); refresh(); if (d && d.view !== 'shop') go(d.view);
+};
+$('seeDemo').onclick = async () => { wake(); if (left) return sayDoor(null); if (await arrived($('seeDemo'))) openGift(demoSession()); };
 const paint = m => { mood = m; const c = art.MOODS[m].base[0]; css('--ground', c); document.querySelector('meta[name=theme-color]').content = c; };
 async function openGift(s) {
   s.hide = []; gift = s; paint(art.moodAt(s.at)); $('giftLead').textContent = s.to ? `${s.to}，\n${s.from || '有人'}给你挑了一束花。` : `${s.from || '有人'}给你挑了一束花。`; document.title = s.to ? `给${s.to}的花` : '给你的花';
-  const f = buildFilm(s); tissue ??= await (async () => { const i = new Image(); i.src = 'img/tissue.webp'; await i.decode(); return i; })(); await f.ready(); film = f; filmT = 0; playing = false; giftSel = null; peel = { p: 0, go: 0 }; $('cover').classList.remove('off'); $('giftEnd').hidden = true; view('gift'); fillTag();
+  const f = buildFilm(s); [tissue] = await Promise.all([tissue ?? image('img/tissue.webp'), f.ready(), art.loadFonts($('gift').textContent)]); film = f; filmT = 0; playing = false; giftSel = null; peel = { p: 0, go: 0 }; $('cover').classList.remove('off'); $('giftEnd').hidden = true; view('gift'); fillTag();
 }
 addEventListener('hashchange', () => location.reload());
 
 (async () => {
-  paint(mood); layout(); setMode('row'); requestAnimationFrame(frame); const code = location.hash.slice(1); let g = null, bad = false;
+  history.replaceState(null, ''); paint(mood); layout(); setMode('row'); requestAnimationFrame(frame); const code = location.hash.slice(1), later = () => { try { music.readyKeys(new OfflineAudioContext(1, 1, 48000)); } catch {} }; let g = null, bad = false; // 琴音先备好，第一声就是真琴
   if (code) try { g = await S.decode(code); } catch (e) { console.warn(e); bad = true; }
   if (g) art.loadWraps(g.paper, g.ribbon).then(() => Take.of(art.PAPER_SET[g.paper].style).prepare()).catch(() => {}); // 包装和花的图片同时备，不排队
-  try { await Promise.all([art.loadFlowers(undefined, p => ($('loading').textContent = `花正在到，${Math.round(p * 100)}%`)), art.loadCard(), art.loadFonts(FLOWERS.map(f => f.cn).join(''), document.body.textContent)]); if (g) await openGift(g); } catch (e) { console.error(e); $('loading').textContent = '花没有取到。检查一下网络，再刷新一次。'; return; }
-  music.fetchKeys(); if (!g) { (async () => { for (let i = 0; i <= LAST; i++) for (const m of [true, false]) await art.loadSide(i, m); })(); ['ranunculus', 'anemone'].forEach(id => art.loadBig(FLOWERS.findIndex(f => f.id === id))); view('door'); if (bad) document.querySelector('#door .lead').textContent = '这个链接不完整，可能是复制的时候少了一截。请对方再发一次，或者你也来挑一束。'; }
+  const at = ['ranunculus', 'anemone'].map(id => FLOWERS.findIndex(f => f.id === id)), step = p => ($('loading').textContent = `花正在到，${Math.round(p * 100)}%`);
+  try { if (g) { await art.loadFlowers(S.stemsAt(g.ev).map(s => s.f), step); await openGift(g); return later(); } await Promise.all([art.loadFlowers(at, step), art.loadFonts($('door').textContent, '谁')]); }
+  catch (e) { console.error(e); $('loading').textContent = '花没有取到。看看网络，点这里再试。'; $('loading').onclick = () => location.reload(); return; }
+  atDoor(); if (bad) { sayDoor(null); lead.textContent = '这个链接不完整，可能是复制的时候少了一截。请对方再发一次，或者你也来挑一束。'; } at.forEach(art.loadBig); later();
+  try { await fetchRest(); } catch { return; } art.loadFonts(FLOWERS.map(f => f.cn + f.line).join(''), PROMPTS.join('') + '想说的话你的名字：' + document.body.textContent); for (let i = 0; i <= LAST; i++) for (const m of [true, false]) await art.loadSide(i, m);
 })();
 // 只在本机调试时用
-if (local) window.__shop = { S, art, buildFilm, exportMp4, music, drawSheet, demoSession, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP, pose }; }, get wr() { return wr; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.full().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.moodAt(s.at)); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.moodAt(s.at)); setMode('row'); view('shop'); refresh(); }, mode: setMode };
+if (local) window.__shop = { S, art, buildFilm, exportMp4: async (...a) => (await import('./export.js')).exportMp4(...a), music, drawSheet: async (...a) => (await import('./sheet.js')).drawSheet(...a), demoSession, keep, draft, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP, pose }; }, get wr() { return wr; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.full().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.moodAt(s.at)); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.moodAt(s.at)); setMode('row'); view('shop'); refresh(); }, mode: setMode };

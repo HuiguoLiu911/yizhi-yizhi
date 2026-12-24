@@ -3,15 +3,16 @@ import qrcode from '../vendor/qrcode.mjs';
 import { FLOWERS } from './flowers.js';
 import { stats, humanMoment } from './session.js';
 import * as art from './art.js';
+import { image } from './pull.js';
 import { Take, LONG } from './wrap.js';
 const { FONT, text } = art, K = '#24261f', G = '#6d6c61';
-const pic = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+const pic = src => image(src).catch(() => null);
 
 export async function drawSheet(ses, url) {
   const st = stats(ses), W = 1654, H = 2339, L = 110, E = W - 110, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
   const all = st.stems.map(s => ({ s: s.s, f: s.f, a: s.a, R: art.toR(s.r), m: s.m })), when = humanMoment(ses.at), P = art.PAPER_SET[ses.paper], B = art.RIBBON_SET[ses.ribbon];
   const kinds = []; all.forEach(s => { let k = kinds.find(x => x.f === s.f); if (!k) kinds.push((k = { f: s.f, n: 0, say: 0 })); k.n++; if (ses.says[s.s]) k.say++; }); kinds.forEach((k, i) => (k.no = i + 1));
-  const [sw] = await Promise.all([pic(`img/wrap/sw-${ses.paper}.webp`), art.loadWraps(ses.paper, ses.ribbon), ...all.map(s => art.loadSide(s.f, s.m)), art.loadFonts(SHEET_WORDS, ses.to, ses.from, FLOWERS.map(f => f.cn + f.swap).join(''), P.cn, B.cn)]);
+  const [sw] = await Promise.all([pic(`img/wrap/sw-${ses.paper}.webp`), art.loadWraps(ses.paper, ses.ribbon), ...all.map(s => art.loadSide(s.f, s.m)), art.loadFonts([SHEET_WORDS, ses.to, ses.from, ...FLOWERS.map(f => f.cn + f.swap), P.cn, B.cn].join(''), `${ses.to}${ses.from}，扫一下，看这束花是怎么挑出来的。`)]);
   const T = (s, x, y, size, o = {}) => text(c, s, x, y, { size, color: K, align: 'left', max: 900, lh: 1.45, ...o }), rule = (y, x0 = L, x1 = E, w = 1.5) => { c.fillStyle = K; c.fillRect(x0, y, x1 - x0, w); };
   const dot = (x, y, r, k) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = k.say ? K : '#fff'; c.fill(); c.strokeStyle = k.say ? '#fff' : K; c.lineWidth = 2.5; c.stroke(); c.fillStyle = k.say ? '#fff' : K; c.font = `${r * 1.2}px ${FONT.ui}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(k.no, x, y + r * .43); };
   c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);

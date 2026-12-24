@@ -140,7 +140,7 @@ export function buildFilm(ses) {
     }
     if (label && t > T.tail) { // 展签
       const a = i => ease(seg(t, T.tail + .7 + i * .16, T.tail + 1.4 + i * .16)), o = { size: 38, max: 928, lh: 1.55 }; const tall = [mat, stay].reduce((h, s) => h + text(c, s, 0, 0, { ...o, measure: true }), 84 * 1.3 + 14 + 38 * 1.55); let y = H - 84 - tall;
-      y += text(c, title, X - 42, y, { size: 84, lh: 1.3, alpha: a(0) }) + 10; y += text(c, sign, X, y, { ...o, alpha: a(1) }) + 4; y += text(c, mat, X, y, { ...o, alpha: a(2), color: SOFT }); y += text(c, stay, X, y, { ...o, alpha: a(3), color: SOFT });
+      y += text(c, title, X - 42, y, { size: 84, lh: 1.3, alpha: a(0), hang: 42 }) + 10; y += text(c, sign, X, y, { ...o, alpha: a(1) }) + 4; y += text(c, mat, X, y, { ...o, alpha: a(2), color: SOFT }); y += text(c, stay, X, y, { ...o, alpha: a(3), color: SOFT });
     }
     art.drawLight(c, H, t, mood, { x0, x1 }); Object.assign(art.ROW, row);
   }
@@ -151,8 +151,10 @@ export function buildFilm(ses) {
     return best?.s || null;
   }
   const near = [...new Set(acts.filter(a => a.say || a.k === 'look' || a.k === 'leave').map(a => a.f))]; // 会凑近看的那几枝，大图先备好
-  const words = [ses.to, ses.from, ses.card, ...Object.values(ses.says), ...hes.map(h => h.line), ...FLOWERS.map(f => f.cn), when.day, when.time, head, title, stay, mat, sign, '从第一枝开始。一枝一枝：'];
-  const ready = () => { art.keepBig(near.length + 3); return Promise.all([...near.map(art.loadBig), ...acts.filter(a => a.st).map(a => art.loadSide(a.f, a.st.m)), ...all.map(s => art.loadSide(s.f, s.m)), art.loadCard(), art.loadWraps(ses.paper, ses.ribbon).then(() => { take.prepare(); }), art.loadFonts(...words)]); }; // 先够画出来就行，包装那几秒趁空闲算
-  const full = () => ready().then(() => take.prepare(true)); // 要放、要存之前，全部算好
-  return { T, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, full, set: () => !!take.f, mood, title, sign, mat, stay, head, words };
+  const hand = [ses.to, ses.from, ses.card, ...Object.values(ses.says), '：'].join(''), words = [hand, ...hes.map(h => h.line), ...FLOWERS.map(f => f.cn), when.day, when.time, head, title, stay, mat, sign, '从第一枝开始。一枝一枝：'].join('');
+  const soon = () => { art.keepBig(near.length + 3); return Promise.all([art.loadFlowers(all.map(s => s.f)), ...all.map(s => art.loadSide(s.f, s.m)), art.loadWraps(ses.paper, ses.ribbon).then(() => { take.prepare(); }), art.loadFonts(words, hand)]); };
+  let rest = null, here = false; const later = () => (rest ??= Promise.all([art.loadFlowers(), art.loadCard(), ...near.map(art.loadBig), ...acts.filter(a => a.st).map(a => art.loadSide(a.f, a.st.m))]).then(() => { here = true; }, e => { rest = null; throw e; }));
+  const ready = () => soon().then(() => { later().catch(() => {}); }); // 先够画出花束就行；店里其余的花、包装那几秒，趁看的时候接着备
+  const full = () => soon().then(later).then(() => take.prepare(true)); // 要放、要存之前，全部备好
+  return { T, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, full, set: () => here && !!take.f, mood, title, sign, mat, stay, head, words };
 }

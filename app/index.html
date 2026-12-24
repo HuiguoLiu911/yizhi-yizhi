@@ -9,16 +9,21 @@
 <script>/* 刚更新过，手机里还是旧的那份：打开时对一下版本，不一样就重新取。正在挑花的时候不打扰 */
 (function(){var v=document.documentElement.dataset.v;if(!v)return;function look(){if(document.hidden||!/^(load|door)$/.test(document.body?document.body.dataset.view:'load'))return;fetch('v.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():v}).then(function(n){n=n.trim();if(n!==v&&sessionStorage['yizhi-v']!==n){sessionStorage['yizhi-v']=n;location.reload()}}).catch(function(){})}look();document.addEventListener('visibilitychange',look)})()</script>
 <link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/touch.png">
+<meta name="apple-mobile-web-app-title" content="一枝一枝">
 <meta property="og:title" content="有人一枝一枝给你挑了一束花">
 <meta property="og:description" content="掀开看看，这束花是怎么挑出来的。">
 <meta property="og:image" content="https://huiguoliu911.github.io/yizhi-yizhi/img/og.jpg">
+<script>/* 网站偶尔回一次“忙”：样式或程序没取到就自己重来，最多两回 */
+function oops(){var k='yizhi-again',n=2,p=document.getElementById('loading');try{n=+sessionStorage[k]||0;sessionStorage[k]=n+1}catch(e){}if(n<2)setTimeout(function(){location.reload()},600+n*1500);else if(p){p.textContent='没有打开。看看网络，点这里再试。';p.onclick=function(){sessionStorage[k]=0;location.reload()}}}</script>
 <link rel="stylesheet" href="fonts/neo/font.css">
 <link rel="stylesheet" href="fonts/hand/font.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css" onerror="oops()">
 </head>
 <body data-view="load">
 <canvas id="stage" aria-label="花艺台面"></canvas>
 <p id="loading" role="status">花正在到</p>
+<p id="turn">把手机竖过来看。</p>
 
 <nav id="steps" aria-label="步骤">
   <button type="button" data-go="shop">挑花<sup id="count"></sup></button><button type="button" data-go="wrap">包装</button><button type="button" data-go="write">卡片</button><button type="button" data-go="send">送出</button>
@@ -76,7 +81,7 @@
       <li id="copyRow"><button id="copy" type="button">复制链接<i>发到哪里都行</i></button></li>
       <li><button id="mp4" type="button">存成视频<i>MP4，能发微信</i></button></li>
       <li><button id="sheet" type="button">给花店的单子<i>照着就能配出真花</i></button></li>
-      <li><details id="hesBox"><summary>给 TA 看哪些犹豫<i id="hesN"></i></summary><div id="hes"></div></details></li>
+      <li><details id="hesBox"><summary><span id="hesFor">给 TA 看哪些犹豫</span><i id="hesN"></i></summary><div id="hes"></div></details></li>
     </ul>
     <p id="msg" class="soft" role="status"></p>
   </div>
@@ -92,6 +97,6 @@
     <div class="acts"><button class="btn" id="replay" type="button">再看一遍</button><button class="text" id="readCard" type="button">看卡片</button><a class="text" id="mine" href="./">我也去挑一束</a></div>
   </div>
 </section>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="oops()"></script>
 </body>
 </html>

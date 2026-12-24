@@ -1,7 +1,7 @@
 // 视频里的声音：自己带一个 AAC 编码器，不靠手机的。
 // iPhone 上的 Safari 要么没有这个功能（iOS 26 以前），要么写出来的说明信息是错的（WebKit bug 302253），存下来的视频就没声音。
+import { tries } from './pull.js';
 let mod = null;
-const tries = async f => { for (let i = 0; ; i++) try { return await f(i); } catch (e) { if (i === 2) throw e; await new Promise(r => setTimeout(r, 400 + i * 1200)); } }; // 网站偶尔会回一次“忙”，多试两回
 const ready = () => (mod ??= (async () => {
   const [{ default: create }, bin] = await Promise.all([tries(i => import('../vendor/aac-encoder.mjs' + (i ? '?' + i : ''))), tries(async () => { const r = await fetch(new URL('../vendor/aac-encoder.wasm', import.meta.url)); if (!r.ok) throw new Error('aac ' + r.status); return r.arrayBuffer(); })]);
   return create({ wasmBinary: bin });

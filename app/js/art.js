@@ -1,5 +1,6 @@
 // 画面引擎：从正上方看一张花艺师的台面。所有画面都画在 1080 宽的舞台上；挑花、回放、导出视频用的是同一套函数。
 import { FLOWERS } from './flowers.js';
+import { image } from './pull.js';
 import * as wrap from './wrap.js';
 import { breeze } from './flex.js';
 
@@ -14,7 +15,7 @@ export const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
 export const easeInOut = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
 export const seg = (t, a, b) => clamp((t - a) / (b - a));
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-const load = async name => { const i = new Image(); i.src = new URL(`../img/${name}.webp`, import.meta.url).href; await i.decode(); return i; };
+const load = name => image(new URL(`../img/${name}.webp`, import.meta.url).href);
 /** 大图在后台线程解码，画第一下时不卡 */
 const loadFast = async name => { try { return await createImageBitmap(await (await fetch(new URL(`../img/${name}.webp`, import.meta.url))).blob()); } catch { return load(name); } };
 const FAR = 9000, SH = '46,38,52'; // 阴影的颜色
@@ -27,7 +28,7 @@ export const loadSide = (i, m) => (!!m === PM(i) ? null : (A[i].otherP ??= load(
 let weave = null, FOLD = {}, cardImg = null;
 export async function loadFlowers(list = FLOWERS.map((_, i) => i), onStep = () => {}) {
   let done = 0; const all = [...new Set(list)], tick = () => onStep(++done / (all.length + 1));
-  await Promise.all([...all.map(async i => { A[i].small ??= await load(FLOWERS[i].id); tick(); }), (async () => { [weave, FOLD.l, FOLD.p, rope] = await Promise.all(['weave', 'linen-l', 'linen-p', 'wrap/twine'].map(load)); tick(); })()]);
+  await Promise.all([...all.map(async i => { A[i].small ??= await load(FLOWERS[i].id); tick(); }), (async () => { if (!weave) [weave, FOLD.l, FOLD.p, rope] = await Promise.all(['weave', 'linen-l', 'linen-p', 'wrap/twine'].map(load)); tick(); })()]);
 }
 /** 单看一枝时用的大图，用到再取；最多留 cap 张，免得手机内存不够 */
 const bigs = []; let cap = 11;
@@ -322,10 +323,10 @@ function balance(c, s, max) { // 短句折两行时，优先在标点处断开�
   return best ? best.l : L;
 }
 /** chars：只写前面这么多个字（卡片上一个一个写出来时用），排版按整段算，写的时候不会跳 */
-export function text(c, s, x, y, { size = 48, font = FONT.ui, color = INK, alpha = 1, align = 'left', max = 860, lh = 1.5, ls = 0, valign = 'top', weight = '', measure = false, even = false, chars = Infinity } = {}) {
+export function text(c, s, x, y, { size = 48, font = FONT.ui, color = INK, alpha = 1, align = 'left', max = 860, lh = 1.5, ls = 0, valign = 'top', weight = '', measure = false, even = false, chars = Infinity, hang = 0 } = {}) {
   if (!s || (alpha <= 0 && !measure)) return 0; c.save(); c.font = `${weight} ${size}px ${font}`.trim(); c.fillStyle = color; c.globalAlpha *= alpha; c.textAlign = align; c.textBaseline = 'alphabetic'; if ('letterSpacing' in c) c.letterSpacing = `${ls}px`;
   const lines = align === 'center' || even ? balance(c, s, max) : wrapText(c, s, max), h = lines.length * size * lh; let yy = valign === 'middle' ? y - h / 2 : valign === 'bottom' ? y - h : y;
-  if (!measure) for (const l of lines) { if (chars <= 0) break; const g = [...l]; c.fillText(chars < g.length ? g.slice(0, chars).join('') : l, x, yy + size * (lh * .5 + .36)); chars -= g.length; yy += size * lh; } c.restore(); return h;
+  if (!measure) for (const l of lines) { if (chars <= 0) break; const g = [...l]; c.fillText(chars < g.length ? g.slice(0, chars).join('') : l, l === lines[0] ? x : x + hang, yy + size * (lh * .5 + .36)); chars -= g.length; yy += size * lh; } c.restore(); return h;
 }
 export const loadCard = async () => (cardImg ??= await load('card'));
 /** 一张真的卡片：棉纸、直边、薄薄的厚度和影子。inner 里的原点在卡片中心 */
@@ -335,4 +336,8 @@ export function drawCard(c, x, y, w, h, rot, inner, { alpha = 1 } = {}) {
   if (cardImg) { const k = Math.max(w / cardImg.width, h / cardImg.height); c.drawImage(cardImg, 0, 0, w / k, h / k, -w / 2, -h / 2, w, h); }
   c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(-w / 2, -h / 2, w, 1.4); inner(c); c.restore();
 }
-export async function loadFonts(...strings) { const s = [...new Set(strings.join('') + '一枝0123456789月日年分秒，。《》、：')].join(''); await Promise.all([document.fonts.load('40px Neo', s), document.fonts.load('40px "Long Cang"', s)]).catch(() => {}); }
+/** ui 是印的字，hand 是手写的字。手写体一大包，用到哪几个字才取哪几块 */
+export async function loadFonts(ui, hand = '') {
+  const bag = s => [...new Set(s)].join(''), go = () => Promise.all([document.fonts.load('40px Neo', bag(ui + '一枝0123456789月日年分秒，。《》、：')), hand && document.fonts.load('40px "Long Cang"', bag(hand))]);
+  try { await go(); } catch { await Promise.all(['neo', 'hand'].map(d => new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `fonts/${d}/font.css?again`; l.onload = l.onerror = ok; document.head.append(l); }))); await go().catch(() => {}); } // 有一块没取到：换个地址再要一遍
+}

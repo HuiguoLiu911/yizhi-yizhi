@@ -4,6 +4,7 @@ import { N, T0, solid } from './wrapgeo.js';
 import { C, TOP, Field, bow } from './wrapsim.js';
 import { WrapGL, lin } from './wrapgl.js';
 import { REST } from './wraprest.js';
+import { image as pull } from './pull.js';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t); return t * t * (3 - 2 * t); }, seg = (t, a, b) => clamp((t - a) / (b - a)), out = t => 1 - (1 - clamp(t)) ** 3;
 const DT = 1 / 120, WS = 1.2;
 export const LONG = 4.6; // 从铺纸到丝带落定，一共几秒
@@ -12,7 +13,7 @@ export const TIE = 2.0; // 第几秒开始系丝带
 
 /* ---------- 画的那一头：只有一份 ---------- */
 let gl = null, dead = false, lost = 0, lostAt = 0; const FILE = {}, FIELD = {}, READY = {};
-const image = async u => { const i = new Image(); i.src = new URL(`../img/wrap/${u}.webp`, import.meta.url).href; await i.decode(); return i; };
+const image = u => pull(new URL(`../img/wrap/${u}.webp`, import.meta.url).href);
 let CELLS = null;
 export function engine() { if (gl || dead) return gl; try { gl = new WrapGL(); gl.cv.addEventListener('webglcontextlost', () => { const had = Object.keys(FILE); gl = null; lost = Date.now() - lostAt < 6e4 ? lost + 1 : 1; lostAt = Date.now(); dead = lost > 3; for (const k of had) { delete FILE[k]; delete READY[k]; } if (!dead) setTimeout(() => had.forEach(k => load(k).catch(() => {})), 300); }); /* 手机切到后台，显卡可能把东西收走：回来重新备一份 */ } catch (e) { console.warn('没有 WebGL2，用备用的图', e.message); dead = true; } return gl; }
 /** 这种包法现在能不能画；不能的话，是一直不能还是还在备 */

@@ -3,6 +3,7 @@ import qrcode from '../vendor/qrcode.mjs';
 import { FLOWERS } from './flowers.js';
 import { stats, humanMoment } from './session.js';
 import * as art from './art.js';
+import { Take, LONG } from './wrap.js';
 const { FONT, text } = art, K = '#24261f', G = '#6d6c61';
 const pic = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
 
@@ -17,14 +18,14 @@ export async function drawSheet(ses, url) {
   T('给花店的单子', L, 86, 76, { lh: 1.2 }); T(`${ses.to ? `送给${ses.to}` : '一束花'}，共 ${st.count} 枝`, E, 96, 34, { align: 'right' }); T(`${ses.from ? `${ses.from}，` : ''}${when.day}挑的`, E, 146, 28, { align: 'right', color: G }); rule(226, L, E, 3);
 
   // 左：成品的样子，花上标号
-  const e = art.extent(all, true), top = 262, bot = 1420, z = Math.min((bot - top) / (e.up + e.down), 800 / (e.side * 2)), b = { x: L + 400, y: top + e.up * z + (bot - top - (e.up + e.down) * z) / 2, z };
-  art.drawBouquet(c, b, all, { wrap: 1, ribbon: 1, paper: ses.paper, band: ses.ribbon, cast: 0, q: 1.3 });
+  const e = art.extent(all, ses.paper), top = 262, bot = 1420, z = Math.min((bot - top) / (e.up + e.down), 800 / (e.side * 2)), b = { x: L + 400, y: top + e.up * z + (bot - top - (e.up + e.down) * z) / 2, z };
+  art.drawBouquet(c, b, all, { wr: Take.of(P.style).at(LONG), paper: ses.paper, band: ses.ribbon, cast: 0, q: 1.3 });
   // 标号要落在这朵花露出来的地方：避开压在它前面的花、包装纸和已经标好的号
-  const order = all.map((s, i) => ({ s, i })).sort((p, q) => art.depthOf(q.s) - art.depthOf(p.s) || p.i - q.i), spots = [], at = s => art.placed(s, 1);
+  const order = all.map((s, i) => ({ s, i })).sort((p, q) => art.depthOf(q.s) - art.depthOf(p.s) || p.i - q.i), spots = [], at = s => art.placed(s, art.snug(ses.paper));
   order.forEach(({ s }, n) => {
     const k = kinds.find(x => x.f === s.f), F = FLOWERS[s.f], [cx, cy] = at(s), front = order.slice(n + 1).map(o => [...at(o.s), FLOWERS[o.s.f]]); let best = null;
     for (let r = 0; r <= (F.role === 'main' ? .8 : .3); r += .1) for (let t = 0; t < 16; t++) { const x = cx + Math.cos(t * .3927) * r * F.size, y = cy + Math.sin(t * .3927) * r * F.size; let cost = r;
-      for (const [fx, fy, f] of front) { const d = Math.hypot(x - fx, y - fy) / f.size, thin = f.role === 'main' ? 1 : .35; if (d < 1.12) cost += (1.12 - d) * 6 * thin; } for (const p of spots) { const d = Math.hypot(x - p[0], y - p[1]); if (d < 74) cost += (74 - d) / 8; } if (y < art.rimAt(x) + 24) cost += 3; if (!best || cost < best.cost) best = { cost, x, y }; }
+      for (const [fx, fy, f] of front) { const d = Math.hypot(x - fx, y - fy) / f.size, thin = f.role === 'main' ? 1 : .35; if (d < 1.12) cost += (1.12 - d) * 6 * thin; } for (const p of spots) { const d = Math.hypot(x - p[0], y - p[1]); if (d < 74) cost += (74 - d) / 8; } if (P.style !== 'bare' && y < art.rimAt(x) + 24) cost += 3; if (!best || cost < best.cost) best = { cost, x, y }; }
     spots.push([best.x, best.y]); dot(b.x + best.x * z, b.y - best.y * z, 21, k);
   });
 
@@ -40,7 +41,7 @@ export async function drawSheet(ses, url) {
 
   // 包装和扎法
   const y2 = 1476; rule(y2, L, E, 3); T('包装', L, y2 + 26, 36);
-  [[sw, null, '外层', `${P.cn}${P.mat} 5 张${ses.paper === 'kraft' ? '' : '，正反两色'}`], [null, '#fbf9f4', '里层', '白色雪梨纸 2 张'], [null, B.c, '丝带', `${B.cn}真丝带，毛边，4 厘米宽`]].forEach(([im, col, n, s], i) => { const yy = y2 + 98 + i * 62; if (im) c.drawImage(im, L, yy, 48, 48); else { c.fillStyle = col; c.fillRect(L, yy, 48, 48); if (n === '里层') { c.strokeStyle = '#c9c6bb'; c.lineWidth = 1; c.strokeRect(L + .5, yy + .5, 47, 47); } } T(n, L + 70, yy + 4, 27, { color: G }); T(s, L + 144, yy + 4, 27, { max: 560 }); });
+  [...(P.style === 'layer' ? [[sw, null, '外层', `${P.cn}${P.mat} 7 张，后 3 前 2 下摆 2`], [null, '#fbf9f4', '里层', '白色雪梨纸 3 张，后 1 前 2']] : P.style === 'roll' ? [[sw, null, '外层', `${P.cn}${P.mat} 1 大张，斜着卷，收口围一条`]] : [[sw, null, '外层', '不用纸，花茎露出来，切口剪齐']]), [null, B.c, '丝带', `${B.cn}真丝带，毛边，4 厘米宽`]].forEach(([im, col, n, s], i) => { const yy = y2 + 98 + i * 62; if (im) c.drawImage(im, L, yy, 48, 48); else { c.fillStyle = col; c.fillRect(L, yy, 48, 48); if (n === '里层') { c.strokeStyle = '#c9c6bb'; c.lineWidth = 1; c.strokeRect(L + .5, yy + .5, 47, 47); } } T(n, L + 70, yy + 4, 27, { color: G }); T(s, L + 144, yy + 4, 27, { max: 560 }); });
   T('按挑的先后扎', 860, y2 + 26, 36); const seq = all.map(s => FLOWERS[s.f].cn).join('，'), big = seq.length > 62, hs = T(`${seq}。`, 860, y2 + 92, big ? 23 : 28, { max: E - 860, lh: 1.55 }); T('高的往后放，矮的压在前面，位置大致对就好。', 860, y2 + 100 + hs, 23, { color: G, max: E - 860 });
 
   // 底：剪下来放进花里的小卡
@@ -49,4 +50,4 @@ export async function drawSheet(ses, url) {
   const tx = qx + S + 40; T(ses.to ? `${ses.to}，` : '', tx, y0 + 62, 62, { font: FONT.hand }); T('扫一下，看这束花是怎么挑出来的。', tx, y0 + (ses.to ? 152 : 100), 62, { font: FONT.hand, max: E - tx - 40, lh: 1.32, even: true }); if (ses.from) T(ses.from, E - 44, y0 + 310, 54, { font: FONT.hand, align: 'right' });
   return cv;
 }
-const SHEET_WORDS = '给花店的单子送给一束花共枝月日挑的缺货换这枝有话要说请别换先问送花人时换颜色和大小接近的实心号码包装外层里层丝带白色雪梨纸张正反两色真丝带毛边厘米宽按挑的先后扎高的往后放矮的压在前面位置大致对就好请把这张卡剪下来放进花里扫一下看这束花是怎么挑出来的欧雅纸牛皮纸，。0123456789';
+const SHEET_WORDS = '给花店的单子送给一束花共枝月日挑的缺货换这枝有话要说请别换先问送花人时换颜色和大小接近的实心号码包装外层里层丝带白色雪梨纸张正反两色真丝带毛边厘米宽按挑的先后扎高的往后放矮的压在前面位置大致对就好请把这张卡剪下来放进花里扫一下看这束花是怎么挑出来的欧雅纸牛皮纸后前下摆大张斜着卷收口围一条不用纸花茎露出来切口剪齐，。0123456789';

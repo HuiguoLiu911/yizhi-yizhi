@@ -6,6 +6,8 @@ import * as music from './music.js';
 import { exportMp4 } from './export.js';
 import { drawSheet } from './sheet.js';
 import { demoSession } from './demo.js';
+import { Take, Wrapping, never } from './wrap.js';
+import { Flex } from './flex.js';
 
 const $ = id => document.getElementById(id), { W, GAP, clamp, lerp, ease, easeOut, easeInOut } = art;
 const cv = $('stage'), cx = cv.getContext('2d', { alpha: false }), css = (k, v) => document.documentElement.style.setProperty(k, v);
@@ -63,6 +65,17 @@ function fromPoint(x, y) { const P = bunchP, a = clamp(Math.atan2((x - P.x) / P.
 const round = s => { s.a = Math.round(s.a * 100) / 100; s.R = Math.round(s.R); return s; };
 const full = () => stems.length >= S.MAX_STEMS;
 
+/* ---------- 花束：包装现在的样子、花现在怎么晃 ---------- */
+const wr = new Wrapping('layer'), flex = new Flex(), near3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)); let hand = null, tone = null, rib = null, swapTo = '', tieP = null, tieV = [0, 0], tieA = [0, 0];
+wr.on = k => { if (k === 'gone') { if (swapTo) { wr.setStyle(swapTo); swapTo = ''; wr.start().byHand = false; } return; } if (k === 'tie') { crinkle(.35, .05); return; } crinkle(k === 'K' ? .4 : .75, k === 'K' ? .07 : .11, .12); };
+const styleOf = () => art.PAPER_SET[ses.paper].style, inWrap = v => v === 'wrap' || v === 'write';
+function wrapStep(v, ls, P, t) {
+  const want = art.PAPER_SET[ses.paper].tone, wr1 = art.RIBBON_SET[ses.ribbon].tone, k = 1 - Math.exp(-dt * 7); tone = swapTo && tone ? tone : tone && wr.slide > 0 ? { a: near3(tone.a, want.a, k), b: near3(tone.b, want.b, k), tis: near3(tone.tis, want.tis, k), grain: want.grain } : want; rib = swapTo && rib ? rib : rib && wr.sig > 0 ? near3(rib, wr1, k) : wr1; if (Math.abs(tone.a[0] - want.a[0]) + Math.abs(tone.a[2] - want.a[2]) + Math.abs(tone.b[0] - want.b[0]) < .002 && !swapTo) tone = want; if (Math.abs(rib[0] - wr1[0]) + Math.abs(rib[1] - wr1[1]) < .002 && !swapTo) rib = wr1;
+  if (inWrap(v)) { if (!wr.off && !swapTo && !wr.busy && !wr.done) { wr.setStyle(styleOf()); wr.start().byHand = v === 'wrap'; } if (v === 'write' && wr.busy) wr.hurry(); } else if (wr.slide > 0 || wr.sig >= 0) { swapTo = ''; if (!wr.off) wr.undo(); }
+  if (tieP) { const vx = (P.x - tieP.x) / dt / P.z, vy = (P.y - tieP.y) / dt / P.z; tieA = [lerp(tieA[0], clamp((vx - tieV[0]) / dt, -3e3, 3e3), .5), lerp(tieA[1], clamp((vy - tieV[1]) / dt, -3e3, 3e3), .5)]; tieV = [vx, vy]; } tieP = { x: P.x, y: P.y }; const still = Math.hypot(...tieA) < 40; // 花束自己被挪动时，花和丝带会跟着甩
+  wr.step(dt, still ? [0, 0] : [tieA[0] / 100 * .5, -tieA[1] / 100 * .5]);
+  const f = clamp(wr.folded) * art.snug(ses.paper), sq = wr.near, go = Math.abs(sq[0]) + Math.abs(sq[1]) > .05; flex.step(dt, ls, s => art.placed(s, f), { t, push: still ? [0, 0] : [tieA[0] * .35, -tieA[1] * .35], hand, shove: go ? (x, y) => { const v = sq[x < 0 ? 0 : 1], w = clamp(Math.abs(x) / 260); return [(x < 0 ? 1 : -1) * v * w * 300, Math.abs(v) * w * 60]; } : null });
+}
 let taken = -1; // 刚拿走的那一枝，原处先空着
 function put(f, place, from, m) {
   taken = f;
@@ -116,10 +129,10 @@ async function go(v) {
   const from = cur(); if (going || !STEPS.includes(from)) return; wake(); poke(); if (v !== 'shop' && alive().length < 3) { $('tip').textContent = `再挑 ${3 - alive().length} 枝就能包起来。`; return; }
   if (v === from) { if (v === 'shop' && mode !== 'row') toRow(); return; } going = true;
   try {
-    if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') [0, .4, .9].forEach(d => crinkle(.8, .1, d)); }
+    if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') crinkle(.8, .1); }
     if (from === 'write') readCard(); if (from === 'send') { stopSound(); film = null; playing = false; }
     if (v === 'shop') { setMode('bunch'); view('shop'); refresh(); }
-    if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); Object.keys(art.PAPER_SET).forEach(p => art.loadPaper(p)); Object.keys(art.RIBBON_SET).forEach(p => art.loadRibbon(p)); }
+    if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); for (const p in art.PAPER_SET) art.loadWraps(p, ses.ribbon).catch(() => {}); }
     if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); }
     if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA'}会收到这个。`; $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); fhNow = 0; view('send'); }
   } finally { going = false; }
@@ -131,11 +144,11 @@ const gridBox = () => [wide() ? x0 + vw * .06 / k : 0, wide() ? x1 - vw * .06 / 
 const indexAt = x => clamp(Math.round(pos + (x - art.ROW.cx) / GAP / (x < art.ROW.cx ? art.ROW.left : 1)), 0, LAST);
 cv.addEventListener('pointerdown', e => {
   wake(); poke(); const v = cur(); const [x, y] = toStage(e);
-  if (v === 'gift') { if (peel) return grab(e); strum = true; return tapGift(e); } if (v !== 'shop') return; if (document.activeElement === $('say')) $('say').blur();
+  if (v === 'gift') { if (peel) return grab(e); strum = true; return tapGift(e); } if (inWrap(v) && pose) return touchWrap(e, x, y); if (v !== 'shop') return; if (document.activeElement === $('say')) $('say').blur();
   const s = mode === 'bunch' ? hitStem(x, y) : null; drag = { id: e.pointerId, x, y, x0: x, y0: y, pos0: target, s, mode: mode === 'row' ? 'row?' : mode === 'all' ? 'all' : s ? 'stem?' : 'void', lx: x, v: 0, far: 0 }; cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointermove', e => {
-  const [x, y] = toStage(e); if (cur() === 'gift') { if (tug) return pull(e); if (strum) tapGift(e, true); return; } if (!drag || e.pointerId !== drag.id) return; poke(); const dx = x - drag.x0, dy = y - drag.y0;
+  const [x, y] = toStage(e); if (cur() === 'gift') { if (tug) return pull(e); if (strum) tapGift(e, true); return; } if (wrapPtr === e.pointerId) return moveWrap(x, y); if (!drag || e.pointerId !== drag.id) return; poke(); const dx = x - drag.x0, dy = y - drag.y0;
   if (drag.mode === 'row?') {
     if (dy < -26 && -dy > Math.abs(dx) * 1.15) { const i = indexAt(drag.x0); if (full()) { drag.mode = 'off'; $('tip').textContent = `一束最多 ${S.MAX_STEMS} 枝。想换的话，先放回去一枝。`; return; } drag.mode = 'held'; target = i; const p = art.rowPose(i, pos, rowTop(), rowBottom()); held = { f: i, ...p, p0: { ...p }, dx: p.x - x, dy: p.y - y, from: 'row', t: clock, q: 0 }; document.body.classList.add('held'); ping(i, .28); }
     else if (Math.abs(dx) > 14) drag.mode = 'row';
@@ -146,6 +159,7 @@ cv.addEventListener('pointermove', e => {
   if (drag.mode === 'held') { drag.x = x; drag.y = y; drag.far = Math.max(drag.far, drag.y0 - y); if (held.from === 'row' && drag.far > 210 && mode === 'row') { closeLook(); setMode('bunch'); unselect(); } }
 });
 function release(e) {
+  if (wrapPtr !== null) { wrapPtr = null; hand = null; cv.classList.remove('grab'); wr.drop(); return; }
   strum = false; if (tug) return letGo(); if (!drag) return; const d = drag; drag = null; document.body.classList.remove('held');
   if (d.mode === 'row') target = clamp(Math.round(target - d.v * 5), 0, LAST);
   else if (d.mode === 'row?') { target = indexAt(d.x0); }
@@ -159,6 +173,10 @@ function release(e) {
     else { if (d.far > 150 && clock - h.t > 500) { closeLook(); rec({ k: 'leave', f: h.f, d: Math.round(clock - h.t) }); } back = { ...h, q: 0 }; setMode('row'); }
   }
 }
+/* 包装这一屏：折纸、拨丝带、碰花 */
+let wrapPtr = null; const inBunch = (x, y) => [(x - pose.x) / pose.z, (pose.y - y) / pose.z];
+function touchWrap(e, x, y) { const [bx, by] = inBunch(x, y); if (Math.abs(bx) > 640 || by > 1000 || by < -680) return; if (document.activeElement?.blur) document.activeElement.blur(); wrapPtr = e.pointerId; cv.setPointerCapture(e.pointerId); const what = wr.touch(bx / 100, by / 100); cv.classList.add('grab'); if (!what) moveWrap(x, y); else if (what === 'fold') crinkle(.3, .05); }
+function moveWrap(x, y) { const [bx, by] = inBunch(x, y); if (wr.grab || wr.pull) wr.drag(bx / 100, by / 100); else hand = { x: bx, y: by, r: 74 }; }
 let back = null; // 拎起来又放下的那枝，自己躺回原处
 cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
 cv.addEventListener('wheel', e => { if (cur() !== 'shop' || mode !== 'row') return; e.preventDefault(); poke(); wheel += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (Math.abs(wheel) > 60) { step(Math.sign(wheel)); wheel = 0; } }, { passive: false });
@@ -172,7 +190,7 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- 每一帧 ---------- */
-let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, giftQ = 0, wrapP = 0, bandP = 0, mood = art.moodAt(Date.now()), pose = null, dt = 1 / 60, frameAt = 0;
+let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, giftQ = 0, mood = art.moodAt(Date.now()), pose = null, dt = 1 / 60, frameAt = 0;
 const to = (v, x, s) => lerp(v, x, 1 - Math.exp(-dt * s)); // 不管屏幕多少帧，走得一样快
 function frame(now) {
   requestAnimationFrame(frame); tick(now); dt = Math.min(.05, (now - frameAt) / 1000 || 1 / 60); frameAt = now; const t = now / 1000, v = cur();
@@ -193,7 +211,6 @@ function shopFrame(now, t, v) {
     if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
   }
   const camT = shop && mode !== 'bunch' ? 0 : 1; cam = to(cam, camT, 5.2); if (Math.abs(cam - camT) < .0015) cam = camT; grid = to(grid, shop && mode === 'all' ? 1 : 0, 4.6); if (grid < .002) grid = 0; if (grid > .998) grid = 1;
-  const wrapping = v === 'wrap' || v === 'write'; wrapP = clamp(wrapP + dt * (wrapping ? .62 : -2.2)); bandP = clamp(bandP + dt * (wrapping && wrapP > .72 ? .8 : -3));
   for (const s of stems) if (s.gone) s.p -= dt * 1.9; else if (s.p < 1) s.p = Math.min(1, s.p + dt * 1.02); if (stems.some(s => s.gone && s.p <= 0)) stems = stems.filter(s => !(s.gone && s.p <= 0)); if (lift) lift.q = to(lift.q, now - askAt > 1000 ? 1 : 0, 8);
   /* 一排花 */
   const e = ease(cam), dy = e * (H + 260) + (1 - ease(enter)) * 380, box = gridBox();
@@ -201,12 +218,15 @@ function shopFrame(now, t, v) {
   if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawLying(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m, up: (1 - q) * .6 }); if (back.q >= 1) back = null; }
   /* 花束 */
   let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y + easeInOut(grid) * (wide() ? 760 : -520) }, bunchP, e);
-  else if (wide()) P = art.fit(ls, true, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, true, 130, f - 40, { max: 1 }) : art.fit(ls, true, 130, Math.max(f + 90, H * .36), { max: .8 }); }
+  else if (wide()) P = art.fit(ls, ses.paper, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, ses.paper, 130, f - 74, { max: 1 }) : art.fit(ls, ses.paper, 130, Math.max(f + 90, H * .36), { max: .8 }); }
   if (!shop) { pose = pose ? { x: to(pose.x, P.x, 4.2), y: to(pose.y, P.y, 4.2), z: to(pose.z, P.z, 4.2) } : P; P = pose; } else pose = P;
-  art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wrap: wrapP, ribbon: bandP, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, k * dpr) });
+  if (shop) hand = held && mode === 'bunch' && drag ? { x: (held.x - P.x) / P.z, y: (P.y - held.y) / P.z, r: FLOWERS[held.f].size * .5 } : null; if (shop && e < .02) { tieP = null; tieA = [0, 0]; }
+  wrapStep(v, stems, P, t); foldHint(v);
+  art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, k * dpr) });
   if (held && drag) { // 手里拎着的一枝
     held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); const q = ease(held.q), f = FLOWERS[held.f], pl = fromPoint(drag.x, drag.y - 40), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.06, held.from === 'stem' ? 1 : q), ratio = Math.round(lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q) * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0);
-    held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; art.drawLying(cx, held.f, held.x, held.y, held.rot, { r, len: held.len, m: held.m, up: .6, big: true });
+    held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; const w = 11, vx = (held.x - (held.lx ?? held.x)) / dt, vy = (held.y - (held.ly ?? held.y)) / dt; held.lx = held.x; held.ly = held.y; const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .055, -.24 * held.len, .24 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .16 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
+    art.drawLying(cx, held.f, held.x, held.y, held.rot, { r, len: held.len, m: held.m, up: .6, big: true, bend: { d: held.b } });
   }
   art.drawLight(cx, H, t, mood, { x0, x1 });
 }
@@ -221,7 +241,9 @@ function playBox(x, y, w, h) { // 影片上盖一个看不见的按钮：点一�
 $('play').onclick = () => { wake(); if (!film) return; if (playing) { playing = false; stopSound(); } else if (filmT >= film.dur) preview(); else { tune = ac ? music.player(ac, film.score, filmT) : null; playing = true; filmLast = performance.now(); } };
 function playFilm(now) {
   const step = Math.min(.1, (now - filmLast) / 1000); filmLast = now;
-  if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
+  if (playing && filmT > film.T.rew - .15 && !film.set()) { if (!film.hold) { film.hold = true; stopSound(); film.full(); } } // 手机太慢，包装那几秒还没算好：花束先停在这儿，好了再往下放
+  else if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
+    if (film.hold) { film.hold = false; tune = ac ? music.player(ac, film.score, filmT) : null; }
     if (tune && ac.state === 'running') { tune.t0 ??= ac.currentTime - filmT + .05; filmT = Math.max(filmT, ac.currentTime - tune.t0); tune.pump(filmT); } else filmT += step;
     if (cur() === 'gift' && filmT > film.T.tail + .8 && $('giftEnd').hidden) endGift();
     if (filmT >= film.dur) { playing = false; filmT = film.dur; }
@@ -233,15 +255,17 @@ function playFilm(now) {
   if (!off || off.width !== w || off.height !== h) { off = document.createElement('canvas'); off.width = w; off.height = h; } film.draw(off.getContext('2d', { alpha: false }), tt, o);
   art.drawTable(cx, mood); cx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [b, oy, a] of [[60, 26, .26], [16, 7, .24], [3, 1.5, .3]]) { cx.save(); cx.shadowColor = `rgba(46,38,52,${a})`; cx.shadowBlur = b * dpr; cx.shadowOffsetX = oy * .5 * dpr; cx.shadowOffsetY = oy * dpr; cx.fillStyle = '#ccc'; cx.fillRect(x, y, fw, fh); cx.restore(); } cx.drawImage(off, x, y, fw, fh); // 像一张刚洗出来的照片，放在台面上
 }
-async function startFilm(s) { stopSound(); const f = buildFilm(s); await f.ready(); film = f; filmT = 0; giftSel = null; tune = ac ? music.player(ac, f.score) : null; playing = true; filmLast = performance.now(); }
+async function startFilm(s) { stopSound(); const f = buildFilm(s); await f.full(); film = f; filmT = 0; giftSel = null; tune = ac ? music.player(ac, f.score) : null; playing = true; filmLast = performance.now(); }
 function stopSound() { tune?.stop(); tune = null; }
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); }); // 切走就停，回来接着放
 
 /* ---------- 包花、写卡片 ---------- */
 function swatches(id, set, key, nameId) {
-  const name = o => `${o.cn}${o.mat ?? '真丝带'}`; $(nameId).textContent = name(set[ses[key]]);
-  $(id).replaceChildren(...Object.entries(set).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); await (key === 'paper' ? art.loadPaper(v) : art.loadRibbon(v)); ses[key] = v; $(nameId).textContent = name(o); if (key === 'paper') wrapP = Math.min(wrapP, .3); bandP = 0; crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
+  const name = o => `${o.cn}${o.mat ?? '真丝带'}`; $(nameId).textContent = name(set[ses[key]]); const say = () => { if (key === 'paper') $('ribbonName').closest('fieldset').dataset.p = ses.paper; }; say();
+  $(id).replaceChildren(...Object.entries(set).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); const was = styleOf(); await art.loadWraps(key === 'paper' ? v : ses.paper, key === 'ribbon' ? v : ses.ribbon); ses[key] = v; $(nameId).textContent = name(o); say(); const st = styleOf(); if (key === 'paper' && st !== was) { swapTo = st; wr.undo(); } else if (key === 'paper') { wr.kick('L', -2.2); wr.kick('R', -2.6); } else wr.flick(); crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
 }
+let hintKey = '', hintAt = 0; // 桌上那句提示：该折哪边、丝带能拨
+function foldHint(v) { if (v !== 'wrap') { hintKey = ''; return; } const n = wr.next, k = n || (wr.done && wr.byHand && !hintAt ? 'pull' : wr.sig >= 0 && hintAt ? 'pull' : ''); if (k === hintKey) return; hintKey = k; if (k === 'pull') hintAt = 1; $('foldTip').textContent = k === 'L' ? '把左边的纸折过来。' : k === 'R' ? '再折右边。' : k === 'pull' ? (never() ? '花可以碰一碰。' : '丝带可以拉一拉，花也能碰。') : ''; }
 $('toWrap').onclick = () => go('wrap'); $('toWrite').onclick = () => go('write'); $('toSend').onclick = () => go('send');
 const grow = () => { const c = $('card'); c.style.height = 'auto'; c.style.height = `${c.scrollHeight}px`; }; $('card').oninput = grow;
 const readCard = () => { ses.card = $('card').value.trim(); ses.from = $('from').value.trim(); };
@@ -264,7 +288,7 @@ function flash(b, text, ms = 2600) { const el = b.querySelector('i') ?? b; clear
 async function copy(b) { try { await navigator.clipboard.writeText(link); flash(b, '复制好了'); $('msg').textContent = local ? '现在是本机预览，这个链接只有这台电脑能打开。' : ''; } catch { $('msg').textContent = '浏览器不让复制。长按下面这行自己选：' + link; } }
 $('copy').onclick = () => copy($('copy'));
 $('share').onclick = async () => { if (!canShare) return copy($('share')); try { await navigator.share({ title: ses.to ? `给${ses.to}的花` : '给你的花', text: '我一枝一枝给你挑了一束花。', url: link }); } catch (e) { if (e.name !== 'AbortError') copy($('copy')); } };
-$('mp4').onclick = async () => { const b = $('mp4'); b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.ready(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); save(blob, `给${ses.to || 'TA'}的花.mp4`); flash(b, `存好了，${(blob.size / 1e6).toFixed(1)} MB`, 6000); } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
+$('mp4').onclick = async () => { const b = $('mp4'); b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.full(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); save(blob, `给${ses.to || 'TA'}的花.mp4`); flash(b, `存好了，${(blob.size / 1e6).toFixed(1)} MB`, 6000); } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
 $('sheet').onclick = async () => { const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => save(b, `花店单子-给${ses.to || 'TA'}.png`)); flash($('sheet'), '存好了，发给花店就行', 5000); };
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
@@ -318,8 +342,9 @@ addEventListener('hashchange', () => location.reload());
 (async () => {
   paint(mood); layout(); setMode('row'); requestAnimationFrame(frame); const code = location.hash.slice(1); let g = null, bad = false;
   if (code) try { g = await S.decode(code); } catch (e) { console.warn(e); bad = true; }
+  if (g) art.loadWraps(g.paper, g.ribbon).then(() => Take.of(art.PAPER_SET[g.paper].style).prepare()).catch(() => {}); // 包装和花的图片同时备，不排队
   try { await Promise.all([art.loadFlowers(undefined, p => ($('loading').textContent = `花正在到，${Math.round(p * 100)}%`)), art.loadCard(), art.loadFonts(FLOWERS.map(f => f.cn).join(''), document.body.textContent)]); if (g) await openGift(g); } catch (e) { console.error(e); $('loading').textContent = '花没有取到。检查一下网络，再刷新一次。'; return; }
   music.fetchKeys(); if (!g) { (async () => { for (let i = 0; i <= LAST; i++) for (const m of [true, false]) await art.loadSide(i, m); })(); ['ranunculus', 'anemone'].forEach(id => art.loadBig(FLOWERS.findIndex(f => f.id === id))); view('door'); if (bad) document.querySelector('#door .lead').textContent = '这个链接不完整，可能是复制的时候少了一截。请对方再发一次，或者你也来挑一束。'; }
 })();
 // 只在本机调试时用
-if (local) window.__shop = { S, art, buildFilm, exportMp4, music, drawSheet, demoSession, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP }; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.ready().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.moodAt(s.at)); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.moodAt(s.at)); setMode('row'); view('shop'); refresh(); }, mode: setMode };
+if (local) window.__shop = { S, art, buildFilm, exportMp4, music, drawSheet, demoSession, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP, pose }; }, get wr() { return wr; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.full().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.moodAt(s.at)); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.moodAt(s.at)); setMode('row'); view('shop'); refresh(); }, mode: setMode };

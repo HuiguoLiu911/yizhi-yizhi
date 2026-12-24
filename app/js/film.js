@@ -3,6 +3,8 @@
 import { FLOWERS } from './flowers.js';
 import { stats, humanDuration, humanMoment } from './session.js';
 import * as art from './art.js';
+import { Take, LONG, TIE } from './wrap.js';
+import { drift, nature } from './flex.js';
 const { W, FONT, SOFT, clamp, lerp, ease, easeOut, easeInOut, seg, text } = art;
 
 /** 从记录里挑出值得给对方看的“犹豫”。返回全部候选，送花人可以关掉其中任何一条 */
@@ -25,8 +27,10 @@ export const defaultHidden = ses => { const all = hesitations(ses), keep = new S
 
 const track = (list, t, v0) => { let v = v0; for (const m of list) { if (t >= m.t1) v = m.b; else if (t > m.t0) return lerp(m.a, m.b, easeInOut(seg(t, m.t0, m.t1))); else break; } return v; };
 /** 像展签一样列出这束花用了什么 */
-const materials = (ses, stems) => `${[...new Set(stems.map(s => FLOWERS[s.f].cn))].join('，')}。${art.PAPER_SET[ses.paper].cn}${art.PAPER_SET[ses.paper].mat}，雪梨纸衬里，${art.RIBBON_SET[ses.ribbon].cn}真丝带。`;
+export const wrapText = ses => { const p = art.PAPER_SET[ses.paper], r = `${art.RIBBON_SET[ses.ribbon].cn}真丝带`; return p.style === 'bare' ? `没有包纸，只扎一根${r}` : p.style === 'roll' ? `一整张${p.mat}斜着卷，${r}` : `${p.cn}${p.mat}，雪梨纸衬里，${r}`; };
+const materials = (ses, stems) => `${[...new Set(stems.map(s => FLOWERS[s.f].cn))].join('，')}。${wrapText(ses)}。`;
 
+const SP = 1.12; // 影片里包得比手快一点
 export function buildFilm(ses) {
   const st = stats(ses), hidden = new Set(ses.hide ?? defaultHidden(ses)), hes = hesitations(ses).filter(h => !hidden.has(h.i)), mood = art.moodAt(ses.at);
   const final = new Map(st.stems.map(s => [s.s, s])), puts = new Map(ses.ev.filter(e => e.k === 'put').map(e => [e.s, e])), acts = [];
@@ -57,24 +61,33 @@ export function buildFilm(ses) {
     else notes.push({ t: a.t0 + .7, m: FLOWERS[a.f].note, v: .26 });
     t = a.t1;
   }
-  toBunch(); T.wrap = t + .75; T.ribbon = T.wrap + 1.5; T.hero = T.ribbon + 1.3;
+  const style = art.PAPER_SET[ses.paper].style, bare = style === 'bare', snug = art.snug(ses.paper), take = Take.of(style);
+  toBunch(); T.wrap = t + .75; T.ribbon = T.wrap + (bare ? .1 : TIE) / SP; T.hero = T.ribbon + 1.9;
   const tune = notes.map(n => n.m).slice(0, 24); // 挑花的顺序就是旋律：开场倒着弹一遍，扎好以后再正着弹一遍
   tune.slice().reverse().forEach((m, i, l) => notes.push({ t: T.rew + .5 + i * 1.05 / l.length, m, v: .2 + .1 * Math.sin(i), p: Math.sin(i * 2) * .5 }));
   tune.forEach((m, i, l) => notes.push({ t: T.ribbon + .5 + i * lerp(.3, .17, clamp(l.length / 18)), m, v: .4 + .12 * Math.sin(i * 1.3), p: Math.sin(i) * .4 }));
   [50, 62, 69, 78].forEach((m, i) => notes.push({ t: .15 + i * .16, m, v: .42 - i * .04 }));
   const n = [...ses.card].length; T.card = T.hero + 1.7; T.write = T.card + .95; T.tail = ses.card ? T.write + n * .055 + 1.9 + n * .055 : T.card; T.end = T.tail + 5.2;
   [62, 69, 74, 78].forEach((m, i) => notes.push({ t: T.tail + .5 + i * .34, m, v: .42 - i * .05 }));
-  const score = { dur: T.end + .4, notes, pad: [.15, T.end - 3.4], calm: T.hero, rustle: [T.rew + .1, T.wrap, T.wrap + .45, T.wrap + .95, ...(ses.card ? [T.card + .1] : [])] };
+  const score = { dur: T.end + .4, notes, pad: [.15, T.end - 3.4], calm: T.hero, rustle: [T.rew + .1, ...(bare ? [T.ribbon] : [T.wrap, T.wrap + .5 / SP, T.wrap + .98 / SP, T.wrap + 1.5 / SP]), ...(ses.card ? [T.card + .1] : [])] };
 
   /* ---- 文字 ---- */
   const when = humanMoment(ses.at), who = ses.to.trim(), by = ses.from.trim(), head = `${by || '有人'}给${who || '你'}挑了一束花。`, title = who ? `《给${who}》` : '《无题》';
   const stay = `挑了 ${humanDuration(ses.dur)}，留下 ${N} 枝${st.returned + st.left ? `，放回去 ${st.returned + st.left} 枝` : ''}。`, mat = materials(ses, st.stems), sign = `${by ? by + '，' : ''}${when.day}，${when.time}`;
   const all = st.stems.map(s => ({ s: s.s, f: s.f, a: s.a, R: art.toR(s.r), m: s.m }));
 
+  /* ---- 花怎么晃：落进来时自己颤一下，把旁边的挤开；纸折过来时往中间一拢 ---- */
+  const lands = acts.filter(a => a.k === 'put').map(a => ({ t: a.take + a.fly * .97, s: a.s, f: a.f, at: art.placed({ f: a.f, a: a.st.a, R: art.toR(a.st.r) }) })), shake = new Map();
+  for (const a of acts) { if (!a.st) continue; const s = { s: a.s, f: a.f, a: a.st.a, R: art.toR(a.st.r) }, [x, y] = art.placed(s), k = nature(s), born = a.take + a.fly, hits = [], R = Math.hypot(x, y) || 1;
+    if (a.k === 'put') hits.push({ t: born, x: -x / R * 60 + (a.s % 2 ? 1 : -1) * 90, y: -y / R * 120 });
+    for (const l of lands) { if (l.s === a.s || l.t < born) continue; const X = x - l.at[0], Y = y - l.at[1], d = Math.hypot(X, Y) || 1, r = (FLOWERS[l.f].size + FLOWERS[a.f].size) * 1.15; if (d < r) { const q = (1 - d / r) * 480 / k.m; hits.push({ t: l.t, x: X / d * q, y: Y / d * q }); } }
+    if (snug && a.k === 'put') { const w = art.clamp(Math.abs(x) / 260), left = x < 0; hits.push({ t: T.wrap + (left ? .86 : 1.34) / SP, x: (left ? 1 : -1) * w * 210, y: w * 40 }, { t: T.wrap + (left ? 1.34 : .86) / SP, x: (left ? -1 : 1) * 50, y: 0 }); }
+    hits.push({ t: T.ribbon + .55 / SP, x: (a.s % 2 ? 1 : -1) * 26, y: -30 }); shake.set(a.s, { hits, k }); }
+
   /* ---- 取景 ---- */
   const frame = c => { const w = c.canvas.width, h = c.canvas.height; if (w / h < .5625) return { sc: w / W, H: h / w * W, side: 0 }; const sc = h / 1920; return { sc, H: 1920, side: (w / sc - W) / 2 }; };
-  const HERO = (H, wide) => art.fit(all, true, wide ? 80 : 110, H - (wide ? 80 : 300), { max: 1.06, x: W / 2 + (wide ? 380 : 0) }), CARD = H => art.fit(all, true, 60, H * .52 + 60, { max: .72 });
-  const END = (H, wide, room) => (wide ? HERO(H, true) : art.fit(all, true, 70, room ?? H - 540, { max: .98 })); // room：底下那块字从哪里开始
+  const HERO = (H, wide) => art.fit(all, ses.paper, wide ? 80 : 110, H - (wide ? 80 : 300), { max: 1.06, x: W / 2 + (wide ? 380 : 0) }), CARD = H => art.fit(all, ses.paper, 60, H * .52 + 60, { max: .72 });
+  const END = (H, wide, room) => (wide ? HERO(H, true) : art.fit(all, ses.paper, 70, room ?? H - 540, { max: .98 })); // room：底下那块字从哪里开始
   const rowTop = 290, rowBottom = H => H - 500, MINI = { x: W - 176, y: 262, z: .26 };
 
   // 影片里那排花永远在正中，不跟着页面的排版走（ROW 用完还回去）
@@ -84,16 +97,16 @@ export function buildFilm(ses) {
     const cur = acts.findLast(a => t >= a.t0 - .1 && t < a.t1), bunch = art.fit(all, false, 120, H - 470, { max: 1.04 }), intro = t < T.date + .4;
 
     /* 花束里此刻有哪些花 */
-    const stems = []; let wr, rb, P;
+    const stems = []; let wt = -1, P;
     if (intro) {
-      const k = 1.05 / Math.max(1, N); wr = 1 - seg(t, T.rew + .25, T.rew + .95); rb = 1 - seg(t, T.rew, T.rew + .5); P = art.mixPose(HERO(H, wide), bunch, easeInOut(seg(t, T.rew, T.rew + 1)));
+      const k = 1.05 / Math.max(1, N); wt = t < T.rew ? LONG : LONG * (1 - seg(t, T.rew, T.rew + .95)); P = art.mixPose(HERO(H, wide), bunch, easeInOut(seg(t, T.rew, T.rew + 1)));
       all.forEach((s, i) => { const o = T.rew + .45 + (N - 1 - i) * k, p = 1 - seg(t, o, o + .6); if (p > 0) stems.push({ ...s, p, from: { x: W / 2 + Math.sin(i * 2.4) * 620, y: H + 760, rot: Math.sin(i * 1.7) * .5, r: FLOWERS[s.f].size * 2, len: FLOWERS[s.f].size * 9, m: s.m } }); });
     } else {
       const grown = acts.reduce((n, a) => n + (a.k === 'put' ? ease(seg(t, a.take, a.take + 1.4)) : 0), 0), near = lerp(1.34, 1, ease(clamp((grown - 1) / Math.max(4, Math.min(9, N - 1)))));
       let back = 1.34; for (const a of acts) if (a.st && t >= a.take && (a.k === 'put' || t < a.t1)) { const top = art.headAt({ a: a.st.a, R: art.toR(a.st.r) })[1] + art.topOf(FLOWERS[a.f]); back = Math.min(back, lerp(1.34, (bunch.y - 60) / (top * bunch.z), ease(seg(t, a.take, a.take + .8)))); } // 高的花放进来，镜头就退一点
       const h = easeInOut(seg(t, T.wrap - .2, T.hero)), cd = ses.card ? easeInOut(seg(t, T.card - .2, T.card + 1)) : 0, en = easeInOut(seg(t, T.tail - .1, T.tail + 1.3));
       P = art.mixPose(MINI, { ...bunch, z: bunch.z * Math.max(.6, Math.min(near, back)) }, ease(cm)); P = art.mixPose(P, HERO(H, wide), h); P = art.mixPose(P, CARD(H), cd); P = art.mixPose(P, END(H, wide, room), en);
-      wr = seg(t, T.wrap, T.wrap + 1.7); rb = seg(t, T.ribbon, T.ribbon + 1.3);
+      wt = (t - T.wrap) * SP;
       for (const a of acts) {
         if (!a.st || t < a.take) continue;
         const from = a.say ? art.rowPose(a.f, a.f, rowTop, rowBottom(H)) : { x: W / 2 + Math.sin(a.f * 2.4 + a.t0) * 300, y: H + 560, rot: Math.sin(a.f) * .3, r: 300, len: 1250, m: a.st.m }; let p = seg(t, a.take, a.take + a.fly);
@@ -102,7 +115,8 @@ export function buildFilm(ses) {
       }
     }
     if (cm < 1 && !intro) { const up = cur?.k === 'leave' ? Math.sin(Math.PI * ease(seg(t, cur.t0 + .3, cur.t0 + 2.5))) : 0; art.drawRow(c, ps, rowTop, rowBottom(H), { x0, x1, dy: ease(cm) * (H + 240), skip: cur && cur.k === 'put' && t >= cur.take ? cur.f : -1, raise: up > 0 ? { f: cur.f, up } : null }); }
-    art.drawBouquet(c, P, stems, { t, sway: .4, wrap: wr, ribbon: rb, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, sc) });
+    const wr = wt > .001 ? take.at(wt) : null, fold = wr ? clamp(wr.folded) * snug : 0; for (const s of stems) { const q = shake.get(s.s); if (q) s.d = drift(t, s, art.placed(s, fold), q.hits, q.k); }
+    art.drawBouquet(c, P, stems, { t, sway: .4, wr, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, sc) });
 
     /* 印在台面上的字 */
     const X = 76, foot = H - 96;
@@ -133,11 +147,12 @@ export function buildFilm(ses) {
   /** 影片结束后，按坐标找到点中的那枝花 */
   function pick(c, x, y, wide, room) {
     const { H } = frame(c), P = END(H, wide, room), px = (x - P.x) / P.z, py = (P.y - y) / P.z; let best = null;
-    for (const s of st.stems) { const [hx, hy] = art.placed({ f: s.f, a: s.a, R: art.toR(s.r) }, 1), d = Math.hypot(px - hx, py - hy) / FLOWERS[s.f].size; if (d < 1.1 && (!best || d < best.d)) best = { d, s }; }
+    for (const s of st.stems) { const [hx, hy] = art.placed({ f: s.f, a: s.a, R: art.toR(s.r) }, snug), d = Math.hypot(px - hx, py - hy) / FLOWERS[s.f].size; if (d < 1.1 && (!best || d < best.d)) best = { d, s }; }
     return best?.s || null;
   }
   const near = [...new Set(acts.filter(a => a.say || a.k === 'look' || a.k === 'leave').map(a => a.f))]; // 会凑近看的那几枝，大图先备好
   const words = [ses.to, ses.from, ses.card, ...Object.values(ses.says), ...hes.map(h => h.line), ...FLOWERS.map(f => f.cn), when.day, when.time, head, title, stay, mat, sign, '从第一枝开始。一枝一枝：'];
-  const ready = () => { art.keepBig(near.length + 3); return Promise.all([...near.map(art.loadBig), ...acts.filter(a => a.st).map(a => art.loadSide(a.f, a.st.m)), ...all.map(s => art.loadSide(s.f, s.m)), art.loadCard(), art.loadWraps(ses.paper, ses.ribbon), art.loadFonts(...words)]); };
-  return { T, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, mood, title, sign, mat, stay, head, words };
+  const ready = () => { art.keepBig(near.length + 3); return Promise.all([...near.map(art.loadBig), ...acts.filter(a => a.st).map(a => art.loadSide(a.f, a.st.m)), ...all.map(s => art.loadSide(s.f, s.m)), art.loadCard(), art.loadWraps(ses.paper, ses.ribbon).then(() => { take.prepare(); }), art.loadFonts(...words)]); }; // 先够画出来就行，包装那几秒趁空闲算
+  const full = () => ready().then(() => take.prepare(true)); // 要放、要存之前，全部算好
+  return { T, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, full, set: () => !!take.f, mood, title, sign, mat, stay, head, words };
 }

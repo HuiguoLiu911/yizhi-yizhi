@@ -2,7 +2,7 @@
 import { FLOWERS } from './flowers.js';
 
 export const MAX_STEMS = 21;
-export const PAPERS = ['milk', 'pink', 'sage', 'blue', 'kraft'];
+export const PAPERS = ['milk', 'pink', 'sage', 'blue', 'kraft', 'bare'];
 export const RIBBONS = ['ivory', 'rose', 'wine', 'green'];
 
 export function newSession() {

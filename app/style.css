@@ -37,7 +37,7 @@ h2{font:400 30px/1.25 var(--ui);letter-spacing:.01em}
 .btn.wide{width:100%}
 .btn:disabled{opacity:.45;cursor:default}
 .text{min-height:44px;display:inline-flex;align-items:center;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.42em;text-decoration-color:var(--hair);white-space:nowrap}
-.lead,#tip,#fline,#nline,#giftLead,#giftHint{word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+.lead,#tip,#foldTip,#fline,#nline,#giftLead,#giftHint{word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
 @media (hover:hover){.btn:hover{background:#3f4237}.btn.line:hover{background:#24261f14}.text:hover{text-decoration-color:var(--ink)}.arrow:hover{background:#24261f14}}
 
 /* 四步：一直在左上角，走过的随时能点回去 */
@@ -59,7 +59,7 @@ body:is([data-view=shop],[data-view=wrap],[data-view=write],[data-view=send]) #s
 /* 挑花 */
 .top{position:absolute;top:max(52px,calc(env(safe-area-inset-top) + 46px));left:calc(var(--ox) + var(--pad));width:calc(var(--sw)*.56)}
 .top p{pointer-events:none}
-#tip{font-size:15px;line-height:1.5}
+#tip,#foldTip{font-size:15px;line-height:1.5}#foldTip{position:absolute;bottom:100%;left:0;margin:0 0 14px;white-space:nowrap}#stage.grab{cursor:grabbing}
 #toBunch{position:absolute;pointer-events:auto}
 #shop .foot{transition:opacity .35s,visibility 0s .35s,bottom .25s;opacity:0;visibility:hidden}
 #shop .foot>*{pointer-events:inherit}
@@ -147,7 +147,7 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
   :root{--pad:0px}
   body{font-size:18px}.btn,.list button,summary{font-size:19px}.btn{min-height:58px;padding:0 34px}#talkName,#giftHint,.list i{font-size:16px}.credit{font-size:13px}#steps button{font-size:18px}#steps sup{font-size:12px}
   .acts .btn{flex:0 0 auto}
-  #steps{top:5vh}.top{top:calc(5vh + 58px)}#tip{font-size:17px}
+  #steps{top:5vh}.top{top:calc(5vh + 58px)}#tip,#foldTip{font-size:17px}
   .foot{bottom:auto;top:50%;translate:0 -50%}.foot::before{inset:-90px -110px;background:radial-gradient(closest-side,var(--ground) 45%,transparent)}
   #cap{top:27vh;translate:none}#note{top:27vh;translate:none}#spread{top:auto;bottom:4.5vh;translate:none}
   h2,.fill,#giftLead{font-size:40px}.fill input{font-size:52px}

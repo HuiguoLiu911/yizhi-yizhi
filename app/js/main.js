@@ -41,6 +41,13 @@ const footTop = () => { const f = document.querySelector(cur() === 'shop' ? { ro
 
 /* ---------- 声音 ---------- */
 const ping = (i, v = .5) => { if (ac) music.key(ac, bus, ac.currentTime + .01, music.tune(FLOWERS[i].note), v); };
+/** 左右划的时候，每过一枝响一下：花叶擦过去，带出这枝花的音。慢慢划一声一声，一甩就像拨过一排弦 */
+let slid = 0, slideAt = 0;
+function slideBy() {
+  const i = centre(), from = slid, d = Math.sign(i - from); if (!d) return; slid = i; if (mode !== 'row' || enter < .9 || held || !sounding()) return;
+  const now = ac.currentTime, fast = clamp(Math.abs(vel) / 15);
+  for (let n = from + d; d * (i - n) >= 0; n += d) { const at = Math.max(now + .004, slideAt); if (at - now > .13) break; slideAt = at + .048; const pan = (n / LAST - .5) * .7; music.brush(ac, bus, at, FLOWERS[n].role, lerp(.20, .13, fast), pan, n); music.key(ac, bus, at + .012, music.tune(FLOWERS[n].note), lerp(.27, .13, fast), pan); }
+}
 const crinkle = (d = .5, v = .06, at = 0) => { if (ac) music.rustle(ac, bus, ac.currentTime + .02 + at, d, v); };
 
 /* ---------- 挑花：状态和记录 ---------- */
@@ -120,7 +127,7 @@ function drawStrip() {
   strip.width = w * dpr; strip.height = h * dpr; sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high'; const cw = w / FLOWERS.length, base = h - 9;
   FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals.complete && petals.naturalWidth) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
 }
-$('scrub').oninput = e => { wake(); poke(); const i = +e.target.value; if (i !== Math.round(target)) ping(i, .2); target = i; };
+$('scrub').oninput = e => { wake(); poke(); target = +e.target.value; };
 
 /* ---------- 四步：随时能回去 ---------- */
 const STEPS = ['shop', 'wrap', 'write', 'send'], tabs = [...document.querySelectorAll('#steps button')];
@@ -165,7 +172,7 @@ function release(e) {
   strum = false; if (tug) return letGo(); if (!drag) return; const d = drag; drag = null; document.body.classList.remove('held');
   if (d.mode === 'row') target = clamp(Math.round(target - d.v * 5), 0, LAST);
   else if (d.mode === 'row?') { target = indexAt(d.x0); }
-  else if (d.mode === 'all' && Math.hypot(d.x - d.x0, d.y - d.y0) < 30) { let best = null; FLOWERS.forEach((f, i) => { const g = art.gridCell(i, ...gridBox()), q = Math.hypot((d.x0 - g.x) / g.w, (d.y0 - g.y) / g.h); if (q < .75 && (!best || q < best.q)) best = { q, i }; }); if (best) { ping(best.i, .4); pos = target = best.i; label(true); setMode('row'); } }
+  else if (d.mode === 'all' && Math.hypot(d.x - d.x0, d.y - d.y0) < 30) { let best = null; FLOWERS.forEach((f, i) => { const g = art.gridCell(i, ...gridBox()), q = Math.hypot((d.x0 - g.x) / g.w, (d.y0 - g.y) / g.h); if (q < .75 && (!best || q < best.q)) best = { q, i }; }); if (best) { ping(best.i, .4); pos = target = slid = best.i; label(true); setMode('row'); } }
   else if (d.mode === 'stem?') { ping(d.s.f, .3); ask(d.s); }
   else if (d.mode === 'void') unselect();
   else if (d.mode === 'held' && held) {
@@ -208,7 +215,7 @@ function warmUp() { // 进店以后趁空闲，一枝一枝备好
 function shopFrame(now, t, v) {
   const shop = v === 'shop', ls = alive(), e0 = cam < .02, at = wide() ? { x: sideX() } : {}; art.ROW.cx = wide() ? sideX() : W / 2; art.ROW.left = wide() ? 2.6 : 1; if (shop && mode === 'row') drawStrip();
   if (shop) {
-    warmUp(); const p0 = pos; pos = to(pos, target, drag?.mode === 'row' ? 26 : 9.5); if (Math.abs(pos - target) < .0008) pos = target; vel = lerp(vel, (pos - p0) / dt, .2); label(); enter = to(enter, 1, 2.6);
+    warmUp(); const p0 = pos; pos = to(pos, target, drag?.mode === 'row' ? 26 : 9.5); if (Math.abs(pos - target) < .0008) pos = target; vel = lerp(vel, (pos - p0) / dt, .2); slideBy(); label(); enter = to(enter, 1, 2.6);
     const i = centre(), still = mode === 'row' && Math.abs(pos - i) < .12 && !held; if (still && i !== lookAt) { closeLook(); lookAt = i; lookFrom = clock; } else if (!still && lookAt >= 0 && i !== lookAt) closeLook();
     if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
   }

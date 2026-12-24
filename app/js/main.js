@@ -230,13 +230,13 @@ addEventListener('keydown', e => {
 });
 
 /* ---------- 每一帧 ---------- */
-let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, giftQ = 0, mood = art.skyAt(Date.now()), was = null, skyQ = 1, skyT = 0, pose = null, dt = 1 / 60, frameAt = 0;
+let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, giftQ = 0, mood = art.skyAt(Date.now()), sky0 = mood, sky1 = mood, skyQ = 1, skyT = 0, ended = 0, pose = null, dt = 1 / 60, frameAt = 0;
 const to = (v, x, s) => lerp(v, x, 1 - Math.exp(-dt * s)); // 不管屏幕多少帧，走得一样快
 function frame(now) {
   requestAnimationFrame(frame); tick(now); if (!playing) sounding(); if (sharp > 2 && vw < 900) { const d = now - frameAt; slow = d > 200 ? slow : lerp(slow, d, .04); if (slow > 42) { sharp = 2; slow = 0; layout(); } } dt = Math.min(.05, (now - frameAt) / 1000 || 1 / 60); frameAt = now; const t = now / 1000, v = cur();
-  if (now - skyT > 2e4 && !drag && !held && !gift && v !== 'send' && v !== 'gift') { skyT = now; paint(art.skyAt(Date.now())); } if (skyQ < 1) skyQ = Math.min(1, skyQ + dt / 1.6); // 开着不动，光也跟着外面的时间走；换的时候慢慢过去
-  if (film && (v === 'send' || v === 'gift')) return playFilm(now); table(); if (v === 'load') return; setStage(cx);
-  if (v === 'door') { doorQ = to(doorQ, 1, 2.2); const w = wide(), s = w ? Math.min(1.35, H / 1050, (vw * .655 - document.querySelector('.fill span').getBoundingClientRect().right - 24) / k / 460, (vw * .345 - 16) / k / 448) : Math.min(1.02, (footTop() - 150) / 760), x = w ? sideX() - 460 * s : 76 - 14 * s, y = w ? H / 2 - 330 * s : Math.max(96, (footTop() - 640 * s) * .42); art.drawLogo(cx, x, y + (1 - ease(doorQ)) * 60, s, { t, alpha: ease(doorQ) }); return shine(t, x0, x1); }
+  if (now - skyT > 2e4 && skyQ === 1 && !drag && !held && !playing) { skyT = now; paint(art.skyAt(Date.now())); } if (skyQ < 1) { skyQ = Math.min(1, skyQ + dt / 4); mood = skyQ < 1 ? art.blend(sky0, sky1, ease(skyQ)) : sky1; } // 开着不动，光也跟着外面的时间走，四秒里慢慢挪过去；手上正忙、影片正放的时候不动
+  if (film && (v === 'send' || v === 'gift')) return playFilm(now); art.drawTable(cx, mood); if (v === 'load') return; setStage(cx);
+  if (v === 'door') { doorQ = to(doorQ, 1, 2.2); const w = wide(), s = w ? Math.min(1.35, H / 1050, (vw * .655 - document.querySelector('.fill span').getBoundingClientRect().right - 24) / k / 460, (vw * .345 - 16) / k / 448) : Math.min(1.02, (footTop() - 150) / 760), x = w ? sideX() - 460 * s : 76 - 14 * s, y = w ? H / 2 - 330 * s : Math.max(96, (footTop() - 640 * s) * .42); art.drawLogo(cx, x, y + (1 - ease(doorQ)) * 60, s, { t, alpha: ease(doorQ) }); return art.drawLight(cx, H, t, mood, { x0, x1 }); }
   shopFrame(now, t, v);
 }
 let doorQ = 0, warmed = '';
@@ -266,7 +266,7 @@ function shopFrame(now, t, v) {
   const near = held && drag ? ease(art.seg(held.q, .72, .97)) : 0, hv = near > 0 ? { ...held.at, f: held.f, m: held.m, x: (held.x - P.x) / P.z, y: (held.y - P.y) / P.z, rot: held.rot, r: held.r / P.z, len: held.len / P.z, bend: { d: held.b / P.z }, hz: held.hz, nd: held.nd, alpha: Math.min(1, near * 2) } : null;
   const took = art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: worn, band: ses.ribbon, lift, q: k * dpr, view: [x0, 0, x1, H], held: hv });
   if (held && drag && !(took && near >= 1)) art.drawLying(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, up: .6, big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
-  shine(t, x0, x1);
+  art.drawLight(cx, H, t, mood, { x0, x1 });
 }
 
 /** 手里拎着的一枝：跟着手指走，花茎慢半拍，花头跟着点；到了花束上面，花茎自己对准扎口 */
@@ -294,12 +294,12 @@ function playFilm(now) {
     if (cur() === 'gift' && filmT > film.T.tail + .8 && $('giftEnd').hidden) endGift();
     if (filmT >= film.dur) { playing = false; filmT = film.dur; }
   }
-  const live = filmT >= film.dur, tt = live ? film.dur + (now / 1000) % 1e4 : filmT, o = { live, lift: giftSel ? { s: giftSel.s, q: (giftQ = to(giftQ, 1, 9)) } : null };
+  const live = filmT >= film.dur, tt = live ? film.dur + (now - (ended ||= now)) / 1000 : ((ended = 0), filmT), o = { live, sky: mood, clock: now / 1000, lift: giftSel ? { s: giftSel.s, q: (giftQ = to(giftQ, 1, 9)) } : null };
   if (cur() === 'gift') { cx.setTransform(1, 0, 0, 1, 0, 0); film.draw(cx, tt, { ...o, label: false, wide: wide(), room: giftRoom }); if (peel) drawPeel(now); return; }
   const side = wide(), top = side ? vh * .07 : 62, room = side ? vh * .86 : Math.max(130, document.querySelector('#send .foot').getBoundingClientRect().top - top - 26); fhNow = fhNow ? to(fhNow, room, 9) : room;
   const fh = fhNow, fw = fh * 9 / 16, q = Math.min(1, room * dpr / 1920), w = Math.round(1080 * q), h = Math.round(1920 * q), x = (side ? vw * .655 : vw / 2) - fw / 2, y = top; playBox(x, y, fw, fh);
   if (!off || off.width !== w || off.height !== h) { off = document.createElement('canvas'); off.width = w; off.height = h; } film.draw(off.getContext('2d', { alpha: false }), tt, o);
-  table(); cx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [b, oy, a] of [[60, 26, .26], [16, 7, .24], [3, 1.5, .3]]) { cx.save(); cx.shadowColor = `rgba(46,38,52,${a})`; cx.shadowBlur = b * dpr; cx.shadowOffsetX = oy * .5 * dpr; cx.shadowOffsetY = oy * dpr; cx.fillStyle = '#ccc'; cx.fillRect(x, y, fw, fh); cx.restore(); } cx.drawImage(off, x, y, fw, fh); // 像一张刚洗出来的照片，放在台面上
+  art.drawTable(cx, mood); setStage(cx); art.drawLight(cx, H, now / 1000, mood, { x0, x1 }); cx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [b, oy, a] of [[60, 26, .26], [16, 7, .24], [3, 1.5, .3]]) { cx.save(); cx.shadowColor = `rgba(46,38,52,${a})`; cx.shadowBlur = b * dpr; cx.shadowOffsetX = oy * .5 * dpr; cx.shadowOffsetY = oy * dpr; cx.fillStyle = '#ccc'; cx.fillRect(x, y, fw, fh); cx.restore(); } cx.drawImage(off, x, y, fw, fh); // 像一张刚洗出来的照片，放在台面上
 }
 let reel = 0; // 第几卷：等花到齐的时候人可能已经走开，或者又改了，那就不放了
 async function startFilm(s) { stopSound(); const n = ++reel, f = buildFilm(s); await f.full(); if (n !== reel) return false; film = f; filmT = 0; giftSel = null; tune = ac ? music.player(ac, f.score) : null; playing = true; filmLast = performance.now(); return true; }
@@ -360,7 +360,7 @@ function save(blob, name) { const a = document.createElement('a'); a.href = URL.
 /* ---------- 收花的人：花上盖着一张雪梨纸 ---------- */
 let gift = null, peel = null, tug = null, tissue = null;
 function sheetOf() { // 纸底下的花隐约透出来：先把花束糊开，再盖上纸
-  const w = cv.width, h = cv.height, c = document.createElement('canvas'), s = document.createElement('canvas'), f = document.createElement('canvas'); c.width = f.width = w; c.height = f.height = h; film.draw(f.getContext('2d'), 0, { label: false, wide: wide() });
+  const w = cv.width, h = cv.height, c = document.createElement('canvas'), s = document.createElement('canvas'), f = document.createElement('canvas'); c.width = f.width = w; c.height = f.height = h; film.draw(f.getContext('2d'), 0, { label: false, wide: wide(), sky: mood });
   let q = Math.max(30, w / (17 * dpr) | 0); s.width = q; s.height = Math.round(q * h / w); const sg = s.getContext('2d'); sg.imageSmoothingQuality = 'high'; const m = document.createElement('canvas'); m.width = q * 4; m.height = s.height * 4; const mg = m.getContext('2d'); mg.imageSmoothingQuality = 'high'; mg.drawImage(f, 0, 0, m.width, m.height); sg.drawImage(m, 0, 0, s.width, s.height);
   const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; for (let i = 0; i < 3; i++) { mg.globalAlpha = 1; mg.drawImage(s, 0, 0, m.width, m.height); mg.globalAlpha = .5; mg.drawImage(m, 2, 2); mg.drawImage(m, -3, 1); mg.globalAlpha = 1; sg.drawImage(m, 0, 0, s.width, s.height); } mg.drawImage(s, 0, 0, m.width, m.height); g.drawImage(m, 0, 0, w, h); paperOn(g, w, h, .70); return c;
 }
@@ -411,11 +411,9 @@ $('doorForm').onsubmit = async e => {
   crinkle(.6, .05); [62, 69, 74].forEach((m, i) => ac && music.key(ac, bus, ac.currentTime + .05 + i * .16, m, .34)); sel = null; setMode('row'); view('shop'); poke(); refresh(); if (d && d.view !== 'shop') go(d.view);
 };
 $('seeDemo').onclick = async () => { wake(); if (left) return sayDoor(null); if (await arrived($('seeDemo'))) openGift(demoSession()); };
-const table = () => { if (skyQ < 1 && was) art.drawTable(cx, was); art.drawTable(cx, mood, skyQ < 1 && was ? ease(skyQ) : 1); };
-const shine = (t, x0, x1) => { const q = skyQ < 1 && was ? ease(skyQ) : 1; if (q < 1) art.drawLight(cx, H, t, was, { x0, x1, a: 1 - q }); art.drawLight(cx, H, t, mood, { x0, x1, a: q }); };
-const paint = m => { if (m.id !== mood.id) { was = mood; skyQ = cur() === 'load' ? 1 : 0; } mood = m; const c = m.base[0]; css('--ground', c); document.querySelector('meta[name=theme-color]').content = c; };
+const paint = m => { if (m.id !== sky1.id && skyQ === 1) { sky0 = mood; sky1 = m; skyQ = 0; if (cur() === 'load') { mood = m; skyQ = 1; } } const c = sky1.base[0]; css('--ground', c); document.querySelector('meta[name=theme-color]').content = c; };
 async function openGift(s) {
-  s.hide = []; gift = s; paint(art.skyAt(s.at)); $('giftLead').textContent = s.to ? `${s.to}，\n${s.from || '有人'}给你挑了一束花。` : `${s.from || '有人'}给你挑了一束花。`; document.title = s.to ? `给${s.to}的花` : '给你的花';
+  s.hide = []; gift = s; paint(art.skyAt(Date.now())); $('giftLead').textContent = s.to ? `${s.to}，\n${s.from || '有人'}给你挑了一束花。` : `${s.from || '有人'}给你挑了一束花。`; document.title = s.to ? `给${s.to}的花` : '给你的花';
   const f = buildFilm(s); [tissue] = await Promise.all([tissue ?? image('img/tissue.webp'), f.ready(), art.loadFonts($('gift').textContent)]); film = f; filmT = 0; playing = false; giftSel = null; peel = { p: 0, go: 0 }; $('cover').classList.remove('off'); $('giftEnd').hidden = true; view('gift'); fillTag();
 }
 addEventListener('hashchange', () => location.reload());
@@ -431,4 +429,4 @@ addEventListener('hashchange', () => location.reload());
   try { await fetchRest(); } catch { return; } art.loadFonts(FLOWERS.map(f => f.cn + f.line).join(''), PROMPTS.join('') + '想说的话你的名字：' + document.body.textContent); for (let i = 0; i <= LAST; i++) for (const m of [true, false]) await art.loadSide(i, m);
 })();
 // 只在本机调试时用
-if (local) window.__shop = { S, art, buildFilm, exportMp4: async (...a) => (await import('./export.js')).exportMp4(...a), music, drawSheet: async (...a) => (await import('./sheet.js')).drawSheet(...a), demoSession, keep, draft, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP, pose }; }, get wr() { return wr; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.full().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.skyAt(s.at)); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.skyAt(s.at)); setMode('row'); view('shop'); refresh(); }, mode: setMode };
+if (local) window.__shop = { S, art, buildFilm, exportMp4: async (...a) => (await import('./export.js')).exportMp4(...a), music, drawSheet: async (...a) => (await import('./sheet.js')).drawSheet(...a), demoSession, keep, draft, get state() { return { ses, stems, pos, target, clock, film, filmT, playing, mode, cam, grid, peel, bunchP, pose }; }, get wr() { return wr; }, set peel(p) { peel.p = p; tug = {}; }, seek(s, t) { const f = buildFilm(s); return f.full().then(() => { film = f; gift = s; playing = false; peel = null; filmT = t; $('cover').classList.add('off'); $('giftEnd').hidden = true; view('gift'); paint(art.skyAt(Date.now())); fillTag(); if (t >= f.T.tail + .8) endGift(); }); }, set(s) { ses = s; stems = S.stemsAt(s.ev).map(x => ({ ...x, R: art.toR(x.r), p: 1 })); nextId = 500; clock = s.dur; cam = 0; enter = 1; pose = null; paint(art.skyAt(Date.now())); setMode('row'); view('shop'); refresh(); }, mode: setMode };

@@ -32,7 +32,7 @@ const materials = (ses, stems) => `${[...new Set(stems.map(s => FLOWERS[s.f].cn)
 
 const SP = 1.12; // 影片里包得比手快一点
 export function buildFilm(ses) {
-  const st = stats(ses), hidden = new Set(ses.hide ?? defaultHidden(ses)), hes = hesitations(ses).filter(h => !hidden.has(h.i)), mood = art.skyAt(ses.at);
+  const st = stats(ses), hidden = new Set(ses.hide ?? defaultHidden(ses)), hes = hesitations(ses).filter(h => !hidden.has(h.i)), mood = art.skyAt(Date.now()); // 光跟着现在的时间，和页面一样；存成视频时从头到尾是同一份
   const final = new Map(st.stems.map(s => [s.s, s])), puts = new Map(ses.ev.filter(e => e.k === 'put').map(e => [e.s, e])), acts = [];
   ses.ev.forEach((e, i) => {
     const h = hes.find(x => x.i === i);
@@ -91,8 +91,8 @@ export function buildFilm(ses) {
   const rowTop = 290, rowBottom = H => H - 500, MINI = { x: W - 176, y: 262, z: .26 };
 
   // 影片里那排花永远在正中，不跟着页面的排版走（ROW 用完还回去）
-  function draw(c, t, { live = false, lift = null, label = true, wide = false, room } = {}) { // 画布比 9:16 高就往下长，比它宽就往两边长
-    const { sc, H, side } = frame(c), x0 = -side - 1, x1 = W + side + 1, row = { ...art.ROW }; Object.assign(art.ROW, { cx: W / 2, left: 1 }); art.drawTable(c, mood); c.setTransform(sc, 0, 0, sc, side * sc, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  function draw(c, t, { live = false, lift = null, label = true, wide = false, room, sky = mood, clock = t } = {}) { // 画布比 9:16 高就往下长，比它宽就往两边长
+    const { sc, H, side } = frame(c), x0 = -side - 1, x1 = W + side + 1, row = { ...art.ROW }; Object.assign(art.ROW, { cx: W / 2, left: 1 }); art.drawTable(c, sky); c.setTransform(sc, 0, 0, sc, side * sc, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     const show = (a, b, f = .5) => ease(seg(t, a, a + f)) * (1 - ease(seg(t, b - .35, b))), cm = track(cams, t, 1), ps = track(slides, t, pos);
     const cur = acts.findLast(a => t >= a.t0 - .1 && t < a.t1), bunch = art.fit(all, false, 120, H - 470, { max: 1.04 }), intro = t < T.date + .4;
 
@@ -143,7 +143,7 @@ export function buildFilm(ses) {
       const a = i => ease(seg(t, T.tail + .7 + i * .16, T.tail + 1.4 + i * .16)), o = { size: 38, max: 928, lh: 1.55 }; const tall = [mat, stay].reduce((h, s) => h + text(c, s, 0, 0, { ...o, measure: true }), 84 * 1.3 + 14 + 38 * 1.55); let y = H - 84 - tall;
       y += text(c, title, X - 42, y, { size: 84, lh: 1.3, alpha: a(0), hang: 42 }) + 10; y += text(c, sign, X, y, { ...o, alpha: a(1) }) + 4; y += text(c, mat, X, y, { ...o, alpha: a(2), color: SOFT }); y += text(c, stay, X, y, { ...o, alpha: a(3), color: SOFT });
     }
-    art.drawLight(c, H, t, mood, { x0, x1 }); Object.assign(art.ROW, row);
+    art.drawLight(c, H, clock, sky, { x0, x1 }); Object.assign(art.ROW, row);
   }
   /** 影片结束后，按坐标找到点中的那枝花 */
   function pick(c, x, y, wide, room) {

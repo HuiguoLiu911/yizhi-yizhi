@@ -86,37 +86,42 @@ const rgbOf = v => [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16));
 export function skyAt(ts) {
   const d = new Date(ts), n = Math.floor((d.getHours() * 60 + d.getMinutes()) / 5), h = n / 12, i = SKY.findIndex(r => r[0] > h), p = SKY[i - 1], q = SKY[i], f = (h - p[0]) / (q[0] - p[0]), e = f * f * (3 - 2 * f);
   const col = k => { const A = rgbOf(p[k]), B = rgbOf(q[k]); return A.map((v, j) => Math.round(lerp(v, B[j], e))); }, num = k => lerp(p[k], q[k], e), hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
-  return { id: 's' + n, base: [hex(col(1)), hex(col(2))], lit: col(3).join(','), shade: col(4).join(','), lean: num(5), slide: num(6), leaf: num(7), haze: num(8) };
+  return { id: 's' + n, base: [hex(col(1)), hex(col(2))], lit: col(3), shade: col(4), lean: num(5), slide: num(6), leaf: num(7), haze: num(8) };
 }
+/** 从一个时刻的光慢慢走到另一个时刻：只有一份影子，自己挪过去、自己变颜色，不是两份叠着换（叠着换会亮一下） */
+export const blend = (a, b, q) => ({ id: b.id, base: b.base, from: a.base, q, lit: a.lit.map((v, i) => lerp(v, b.lit[i], q)), shade: a.shade.map((v, i) => lerp(v, b.shade[i], q)), lean: lerp(a.lean, b.lean, q), slide: lerp(a.slide, b.slide, q), leaf: lerp(a.leaf, b.leaf, q), haze: lerp(a.haze, b.haze, q) });
 const GR = new Map();
-function ground(w, h, sky) {
-  const hue = sky.base.join(), key = `${w}|${h}|${hue}`; if (GR.has(key)) return GR.get(key);
+function ground(w, h, base) {
+  const hue = base.join(), key = `${w}|${h}|${hue}`, had = GR.get(key); if (had) { GR.delete(key); GR.set(key, had); return had; }
   for (const [o, v] of GR) if (o.endsWith('|' + hue) && v.width > w && Math.abs(v.width / v.height - w / h) < .004) { const s = mk(w, h), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(v, 0, 0, w, h); GR.clear(); GR.set(key, s); return s; } // 画面降一档精细度时，缩小现成的，不重做
-  const m = sky, cv = mk(w, h), c = cv.getContext('2d'), g = c.createRadialGradient(w * .22, h * .12, 0, w * .22, h * .12, Math.hypot(w, h));
-  g.addColorStop(0, m.base[0]); g.addColorStop(.35, m.base[0]); g.addColorStop(1, m.base[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  const cv = mk(w, h), c = cv.getContext('2d'), g = c.createRadialGradient(w * .22, h * .12, 0, w * .22, h * .12, Math.hypot(w, h));
+  g.addColorStop(0, base[0]); g.addColorStop(.35, base[0]); g.addColorStop(1, base[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
   if (weave) { // 两张图都以中灰为“不变”，用强光叠上去：比中灰暗的压暗，亮的提亮
     const f = w > h ? FOLD.l : FOLD.p, k = Math.max(w / f.width, h / f.height), s = Math.max(.42, Math.min(w, h * .62) / 1480), n = Math.round(weave.width * s), tile = mk(n, n), q = tile.getContext('2d'); c.imageSmoothingQuality = q.imageSmoothingQuality = 'high'; q.drawImage(weave, 0, 0, n, n);
     c.globalCompositeOperation = 'hard-light'; c.drawImage(f, (w - f.width * k) / 2, (h - f.height * k) / 2, f.width * k, f.height * k); c.fillStyle = c.createPattern(tile, 'repeat'); c.fillRect(0, 0, w, h);
   }
-  if (weave) GR.set(key, cv); if (GR.size > 3) GR.delete(GR.keys().next().value); return cv;
+  if (weave) GR.set(key, cv); if (GR.size > 4) GR.delete(GR.keys().next().value); return cv;
 }
-export function drawTable(c, sky, a = 1) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.drawImage(ground(c.canvas.width, c.canvas.height, sky), 0, 0); c.restore(); }
+export function drawTable(c, sky) {
+  const { width: w, height: h } = c.canvas; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; if (sky.from) { c.drawImage(ground(w, h, sky.from), 0, 0); c.globalAlpha = sky.q; } c.drawImage(ground(w, h, sky.base), 0, 0); c.restore();
+}
 
-let light = null;
+const LIGHT = new Map(); // 页面和影片大小不一样，各用各的
 const LEAF = [['euca', .44, -.10, 1.75, .8, .80, 2.75], ['silver', 1.02, -.04, 1.5, 1.3, .62, 3.55], ['euca', -.10, .40, 1.45, .3, .5, 1.95]]; // 哪种叶子、从哪里伸进来、多长、晃动的相位、多深、朝哪边
 /** 窗外的光：最后盖在花、纸、字上面，所有东西吃同一份光。叶影是真叶子的剪影 */
-export function drawLight(c, H, t, m, { x0 = 0, x1 = W, a = 1 } = {}) {
-  const wS = x1 - x0, k = 420 / Math.max(W, Math.min(wS, 2400)), w = Math.round(wS * k), h = Math.round(H * k); if (!light || light.width !== w || light.height !== h) light = mk(w, h);
-  const g = light.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowColor = 'transparent'; g.fillStyle = `rgb(${m.shade})`; g.fillRect(0, 0, w, h);
-  const D = Math.hypot(w, h), drift = Math.sin(t * .045) * .012 * D; g.shadowOffsetX = FAR; g.shadowBlur = D * .028 * m.haze; g.shadowColor = g.fillStyle = `rgb(${m.lit})`; // 斜着进来的三道窗光，跟着钟点挪、跟着太阳高低变斜
+export function drawLight(c, H, t, m, { x0 = 0, x1 = W } = {}) {
+  const wS = x1 - x0, k = 420 / Math.max(W, Math.min(wS, 2400)), w = Math.round(wS * k), h = Math.round(H * k), key = `${w}|${h}`; let light = LIGHT.get(key); if (!light) { LIGHT.set(key, (light = mk(w, h))); if (LIGHT.size > 3) LIGHT.delete(LIGHT.keys().next().value); }
+  const g = light.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.shadowColor = 'transparent'; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); // 先画黑白的：白是照着的，黑是影子，最后一起上色
+  const D = Math.hypot(w, h), drift = Math.sin(t * .045) * .012 * D; g.shadowOffsetX = FAR; g.shadowBlur = D * .028 * m.haze; g.shadowColor = g.fillStyle = '#fff'; // 斜着进来的三道窗光，跟着钟点挪、跟着太阳高低变斜
   for (const [p, q] of [[-.62, .20], [.235, .56], [.595, 1.02]]) { const at = m.slide * w + drift - FAR, x = p * w * 1.35 + at, y = q * w * 1.35 + at, u = h * .42 * m.lean, d = h * .32 * m.lean; g.beginPath(); g.moveTo(x + u, -h * .1); g.lineTo(y + u, -h * .1); g.lineTo(y - d, h * 1.1); g.lineTo(x - d, h * 1.1); g.closePath(); g.fill(); }
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0;
   LEAF.forEach(([id, fx, fy, len, sd, al, rot], n) => {
     const i = FLOWERS.findIndex(f => f.id === id), v = A[i].small && inst(i, 3, false); if (!v) return;
-    const G = v.gobos ??= new Map(), key = m.id; if (!G.has(key)) { G.set(key, tint(soft(v.cv, v.g, .042 * m.haze, 60 / v.g.r), m.shade)); if (G.size > 6) G.delete(G.keys().next().value); } const gobo = G.get(key);
-    const s = h * .11 * len / (v.g.r * gobo.k); g.save(); g.globalAlpha = al * m.leaf; g.translate(w * (fx + m.slide * .7), h * fy); g.rotate(rot + (m.lean - 1) * .22 + Math.sin(t * (.32 + n * .11) + sd * 5) * .028 + Math.sin(t * .9 + sd) * .006); g.scale(s, s); g.drawImage(gobo.cv, -v.g.ax * gobo.k - gobo.pad, -gobo.cv.height); g.restore();
+    const gobo = v.gobo ??= tint(soft(v.cv, v.g, .046, 60 / v.g.r), '0,0,0');
+    const s = h * .11 * len / (v.g.r * gobo.k); g.save(); g.globalAlpha = al * m.leaf; g.translate(w * (fx + m.slide * .7), h * fy); g.rotate(rot + (m.lean - 1) * .22 + Math.sin(t * (.2 + n * .06) + sd * 5) * .015 + Math.sin(t * .47 + sd) * .002); g.scale(s, s); g.drawImage(gobo.cv, -v.g.ax * gobo.k - gobo.pad, -gobo.cv.height); g.restore();
   });
-  c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = a; c.imageSmoothingQuality = 'high'; c.drawImage(light, x0, 0, wS, H); c.restore();
+  g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${m.lit.map((v, i) => Math.round(v - m.shade[i]))})`; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgb(${m.shade.map(Math.round)})`; g.fillRect(0, 0, w, h);
+  c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = 1; c.imageSmoothingQuality = 'high'; c.drawImage(light, x0, 0, wS, H); c.restore();
 }
 
 /* ---------- 一枝花 ---------- */

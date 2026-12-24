@@ -60,14 +60,14 @@ function soft(cv, g, blur, k = Math.min(1, 90 / g.r)) {
 }
 const tint = (s, rgb) => { const o = mk(s.cv.width, s.cv.height), c = o.getContext('2d'); c.drawImage(s.cv, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = `rgb(${rgb})`; c.fillRect(0, 0, o.width, o.height); return { ...s, cv: o }; };
 
-/* ---------- 台面：一块熨过又摊开的亚麻布。织纹来自扫描的实物，皱褶是布料模拟出来的，颜色跟着挑花的时间走 ---------- */
+/* ---------- 台面：一块熨过又摊开的亚麻布。织纹来自扫描的实物，皱褶是布料模拟出来的，颜色固定用淡紫 ---------- */
 export const MOODS = {
   morning: { cn: '早上', base: ['#d9dfe0', '#c0cacf'], shade: '186,199,214' },
   day: { cn: '白天', base: ['#e6e1d6', '#d3ccbf'], shade: '196,194,204' },
   dusk: { cn: '傍晚', base: ['#e8cdb6', '#d1a98e'], shade: '207,184,187' },
   night: { cn: '夜里', base: ['#c3bdc8', '#a19aab'], shade: '168,167,190' },
 };
-export const moodAt = ts => { const h = new Date(ts).getHours(); return h >= 5 && h < 9 ? 'morning' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night'; };
+export const moodAt = () => 'night'; // 固定用这一种淡紫。以前跟着时间换颜色，看着像背景被改了
 const GR = new Map();
 function ground(w, h, moodId) {
   const key = `${w}|${h}|${moodId}`; if (GR.has(key)) return GR.get(key);

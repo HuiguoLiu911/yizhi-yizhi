@@ -84,7 +84,7 @@ const O = [0, 0, 0, 0], CORD = [.918, .870, .787]; // 绳子的颜色：很浅�
 /** 和 wrapgl.js 的 draw 是一回事，只是这张纸前后是连着的一整张，光也分成直射和漫射两份 */
 export function paint(G, pass, o) {
   const { gl, cv, white: [pp, rp] } = G, { w, h, z, ox, oy, st, ws, mat, fade, ribs, atlas, cells, set } = o;
-  if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); } if (st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.W, st.list.length * 2, gl.RGBA, gl.FLOAT, st.data); st.dirty = false; o.shadow = true; }
+  G.room(w, h); if (st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.W, st.list.length * 2, gl.RGBA, gl.FLOAT, st.data); st.dirty = false; o.shadow = true; }
   const kx = 2 * 100 * z / cv.width, ky = 2 * 100 * z / cv.height, view = [kx, ky, 2 * ox / cv.width - 1, 1 - 2 * oy / cv.height], rview = [kx, ky, view[2], 1 - 2 * o.ry / cv.height]; let layer = 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   const use = (p, ps) => { const u = p.u; gl.useProgram(p.p); gl.uniformMatrix4fv(u.uL, false, G.L); if (ps !== 2) { gl.uniform4fv(u.uView, p === rp ? rview : view); gl.uniform1f(u.uShOn, 1); gl.uniform1i(u.uTaps, o.fine ? 30 : 11); } if (p === pp) { gl.uniform1f(u.uWS, ws); [[0, st.tex], [2, atlas], [3, G.fold], [4, G.crinkle]].forEach(([i, t]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t || G.blank); }); } };
   const paper = (s, ps) => {

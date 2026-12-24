@@ -3,9 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#e6e1d6">
-<script>/* 底色跟着时间走：一打开就是对的颜色，不先闪一下别的。和 js/art.js 里 SKY 的第一、二栏一致 */
-(function(n,d){var K=[[0,196,191,202],[5,196,191,202],[6.5,213,213,218],[8,225,226,221],[10.5,230,225,214],[14,230,225,214],[16.2,232,223,210],[17.6,230,214,202],[19,210,199,203],[20.5,196,191,202],[24,196,191,202]],h=Math.floor((n.getHours()*60+n.getMinutes())/5)/12,i=1;while(K[i][0]<=h)i++;var p=K[i-1],q=K[i],f=(h-p[0])/(q[0]-p[0]),e=f*f*(3-2*f),c='#'+[1,2,3].map(function(j){return Math.round(p[j]+(q[j]-p[j])*e).toString(16).padStart(2,'0')}).join('');d.documentElement.style.setProperty('--ground',c);d.querySelector('meta[name=theme-color]').content=c})(new Date(),document)</script>
+<meta name="theme-color" content="#c6c0cb">
 <meta name="description" content="给一个人，一枝一枝挑一束花。挑花的过程会变成一段影片，送到 TA 手里。">
 <title>一枝一枝</title>
 <script>/* 刚更新过，手机里还是旧的那份：打开时对一下版本，不一样就重新取。正在挑花的时候不打扰 */

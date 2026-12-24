@@ -23,8 +23,14 @@ export const ready = style => !!(gl && READY[style]), never = () => dead;
 export const load = style => (FILE[style] ??= (async () => {
   const g = engine(); if (!g) return false; await g.compiled(); const jobs = [image('fold').then(i => (g.fold ??= g.tex(i, true)))]; g.light ??= {};
   if (style !== 'bare') { CELLS ??= (await import('./wrapcells.js')).CELLS; jobs.push(image(`light-${style}`).then(i => (g.light[style] ??= g.tex(i)))); if (style === 'curl') jobs.push(g.whiten(), image('grain-crinkle').then(i => (g.crinkle ??= g.tex(i, true)))); await g.soon(style); }
-  await Promise.all(jobs); await new Promise(r => setTimeout(r)); field(style); if (g !== gl) return load(style); READY[style] = true; return true;
+  await Promise.all(jobs); await new Promise(r => setTimeout(r)); field(style); if (g !== gl) return load(style); READY[style] = true; await rehearse(style, g); return true;
 })().catch(e => { FILE[style] = null; if (gl?.gl.isContextLost?.() || !/着色器/.test(e.message)) throw e; console.warn(e.message); gl = null; dead = true; return false; }));
+/** 先在角落里悄悄画一遍，画布也先开到这块屏幕要的大小。显卡第一次画要顿一下，别让它顿在纸正铺进来的时候 */
+async function rehearse(style, g) {
+  const w = new Wrapping(style).finish(), c = lin('#cccccc'), o = { w: 64, h: 64, z: .05, ox: 32, oy: 40, paper: { a: c, b: c, tis: c, grain: 0 }, ribbon: c };
+  const d = Math.min(3, globalThis.devicePixelRatio || 1); g.room(Math.min(1536, innerWidth * d * 1.2), Math.min(2304, innerHeight * d * 1.02));
+  for (const [pass, take] of [[0], [1], [0, true], [1, true]]) { await new Promise(r => setTimeout(r, 30)); if (g !== gl) return; w.take = take; w.draw(pass, o); }
+}
 /** 包好以后表面有多高，丝带搭在上面 */
 function field(style) {
   if (FIELD[style]) return FIELD[style]; const F = new Field();

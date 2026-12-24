@@ -18,6 +18,10 @@
 <canvas id="stage" aria-label="花艺台面"></canvas>
 <p id="loading" role="status">花正在到</p>
 
+<nav id="steps" aria-label="步骤">
+  <button type="button" data-go="shop">挑花<sup id="count"></sup></button><button type="button" data-go="wrap">包装</button><button type="button" data-go="write">卡片</button><button type="button" data-go="send">送出</button>
+</nav>
+
 <main id="door" class="view">
   <h1 class="sr">一枝一枝</h1>
   <form id="doorForm" class="foot" autocomplete="off">
@@ -29,19 +33,19 @@
 </main>
 
 <section id="shop" class="view" aria-label="挑花">
-  <header class="top"><p id="who"></p><p id="tip" aria-live="polite"></p></header>
+  <header class="top"><p id="tip" aria-live="polite"></p></header>
   <button id="toBunch" type="button" aria-label="看看花束"></button>
   <div id="cap" class="foot">
-    <p id="fno" class="soft num"></p>
     <h2 id="fname"></h2><p id="fline" class="soft"></p>
+    <div id="band"><canvas id="strip" aria-hidden="true"></canvas><input id="scrub" type="range" min="0" max="25" step="1" value="0" aria-label="翻到哪一种花"></div>
     <div class="acts"><button class="btn" id="take" type="button">拿这枝</button><button class="text" id="all" type="button">铺开来看</button><button class="arrow" id="prev" type="button" aria-label="上一种"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button><button class="arrow" id="next" type="button" aria-label="下一种"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div>
   </div>
   <div id="spread" class="foot"><p class="lead">今天有 26 种。点一枝，凑近看。</p><div class="acts"><button class="text" id="unspread" type="button">回去</button></div></div>
   <form id="note" class="foot" autocomplete="off">
-    <h2 id="nname"></h2>
+    <div class="head"><h2 id="nname"></h2><button class="text" type="button" id="putBack">放回去</button></div>
     <p id="nline" class="soft"></p>
     <input id="say" class="hand" maxlength="28" enterkeyhint="done" aria-label="为什么是它">
-    <div class="acts"><button class="btn" id="more" type="submit">接着挑</button><button class="btn line" type="button" id="toWrap">包起来</button><button class="text" type="button" id="putBack">放回去</button></div>
+    <div class="acts"><button class="btn" id="more" type="submit">接着挑</button><button class="btn line" type="button" id="toWrap">包起来</button></div>
   </form>
 </section>
 
@@ -49,28 +53,29 @@
   <div class="foot side">
     <fieldset><legend>纸<b id="paperName"></b></legend><div id="papers" class="sw"></div></fieldset>
     <fieldset><legend>丝带<b id="ribbonName"></b></legend><div id="ribbons" class="sw"></div></fieldset>
-    <div class="acts"><button class="btn" id="toWrite" type="button">写张卡片</button><button class="text" id="backShop" type="button">再挑几枝</button></div>
+    <div class="acts"><button class="btn" id="toWrite" type="button">写张卡片</button></div>
   </div>
 </section>
 
 <section id="write" class="view" aria-label="写卡片">
   <div class="foot side">
     <div class="card hand"><p id="cardTo"></p><textarea id="card" rows="4" maxlength="100" placeholder="想说的话" aria-label="卡片上的话"></textarea><input id="from" maxlength="12" placeholder="你的名字" aria-label="落款"></div>
-    <div class="acts"><button class="btn" id="toSend" type="button">做成影片</button><button class="text" id="backWrap" type="button">换纸和丝带</button></div>
+    <div class="acts"><button class="btn" id="toSend" type="button">做成影片</button></div>
   </div>
 </section>
 
 <section id="send" class="view" aria-label="预览和发送">
+  <button id="play" type="button" aria-label="暂停"><svg viewBox="0 0 48 48" aria-hidden="true"><path/></svg><i></i></button>
   <div class="foot side">
     <h2 id="sendHead">TA 会收到这个。</h2>
-    <button class="btn wide" id="copy" type="button">复制链接，发给 TA</button>
+    <button class="btn wide" id="share" type="button">复制链接，发给 TA</button>
     <ul class="list">
+      <li id="copyRow"><button id="copy" type="button">复制链接<i>发到哪里都行</i></button></li>
       <li><button id="mp4" type="button">存成视频<i>MP4，可以直接发微信</i></button></li>
       <li><button id="sheet" type="button">给花店的单子<i>照着就能配出真花</i></button></li>
-      <li><details id="hesBox"><summary>哪些犹豫给 TA 看</summary><div id="hes"></div></details></li>
+      <li><details id="hesBox"><summary>给 TA 看哪些犹豫<i id="hesN"></i></summary><div id="hes"></div></details></li>
     </ul>
     <p id="msg" class="soft" role="status"></p>
-    <div class="acts"><button class="text" id="again" type="button">从头放</button><button class="text" id="backWrite" type="button">回去改</button></div>
   </div>
 </section>
 
@@ -79,6 +84,7 @@
   <div id="giftEnd" class="foot side" hidden>
     <div id="tag"><h2 id="tagTitle"></h2><p id="tagSign"></p><p id="tagMat" class="soft"></p><p id="tagStay" class="soft"></p></div>
     <div id="talk" aria-live="polite" hidden><p id="talkName" class="soft"></p><p id="talkSay" class="hand"></p></div>
+    <div id="giftCard" class="card hand" hidden><p id="gcTo"></p><p id="gcSay"></p><p id="gcFrom"></p></div>
     <p id="giftHint" class="soft"></p>
     <div class="acts"><button class="btn" id="replay" type="button">再看一遍</button><button class="text" id="readCard" type="button">看卡片</button><a class="text" id="mine" href="./">我也去挑一束</a></div>
   </div>

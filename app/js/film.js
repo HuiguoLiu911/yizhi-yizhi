@@ -73,12 +73,13 @@ export function buildFilm(ses) {
 
   /* ---- 取景 ---- */
   const frame = c => { const w = c.canvas.width, h = c.canvas.height; if (w / h < .5625) return { sc: w / W, H: h / w * W, side: 0 }; const sc = h / 1920; return { sc, H: 1920, side: (w / sc - W) / 2 }; };
-  const HERO = (H, wide) => art.fit(all, true, wide ? 80 : 110, H - (wide ? 80 : 300), { max: 1.06, x: W / 2 - (wide ? 360 : 0) }), CARD = H => art.fit(all, true, 60, H * .52 + 60, { max: .72 });
+  const HERO = (H, wide) => art.fit(all, true, wide ? 80 : 110, H - (wide ? 80 : 300), { max: 1.06, x: W / 2 + (wide ? 380 : 0) }), CARD = H => art.fit(all, true, 60, H * .52 + 60, { max: .72 });
   const END = (H, wide, room) => (wide ? HERO(H, true) : art.fit(all, true, 70, room ?? H - 540, { max: .98 })); // room：底下那块字从哪里开始
   const rowTop = 290, rowBottom = H => H - 500, MINI = { x: W - 176, y: 262, z: .26 };
 
+  // 影片里那排花永远在正中，不跟着页面的排版走（ROW 用完还回去）
   function draw(c, t, { live = false, lift = null, label = true, wide = false, room } = {}) { // 画布比 9:16 高就往下长，比它宽就往两边长
-    const { sc, H, side } = frame(c), x0 = -side - 1, x1 = W + side + 1; art.drawTable(c, mood); c.setTransform(sc, 0, 0, sc, side * sc, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    const { sc, H, side } = frame(c), x0 = -side - 1, x1 = W + side + 1, row = { ...art.ROW }; Object.assign(art.ROW, { cx: W / 2, left: 1 }); art.drawTable(c, mood); c.setTransform(sc, 0, 0, sc, side * sc, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     const show = (a, b, f = .5) => ease(seg(t, a, a + f)) * (1 - ease(seg(t, b - .35, b))), cm = track(cams, t, 1), ps = track(slides, t, pos);
     const cur = acts.findLast(a => t >= a.t0 - .1 && t < a.t1), bunch = art.fit(all, false, 120, H - 470, { max: 1.04 }), intro = t < T.date + .4;
 
@@ -127,7 +128,7 @@ export function buildFilm(ses) {
       const a = i => ease(seg(t, T.tail + .7 + i * .16, T.tail + 1.4 + i * .16)), o = { size: 38, max: 928, lh: 1.55 }; const tall = [mat, stay].reduce((h, s) => h + text(c, s, 0, 0, { ...o, measure: true }), 84 * 1.3 + 14 + 38 * 1.55); let y = H - 84 - tall;
       y += text(c, title, X - 42, y, { size: 84, lh: 1.3, alpha: a(0) }) + 10; y += text(c, sign, X, y, { ...o, alpha: a(1) }) + 4; y += text(c, mat, X, y, { ...o, alpha: a(2), color: SOFT }); y += text(c, stay, X, y, { ...o, alpha: a(3), color: SOFT });
     }
-    art.drawLight(c, H, t, mood, { x0, x1 });
+    art.drawLight(c, H, t, mood, { x0, x1 }); Object.assign(art.ROW, row);
   }
   /** 影片结束后，按坐标找到点中的那枝花 */
   function pick(c, x, y, wide, room) {

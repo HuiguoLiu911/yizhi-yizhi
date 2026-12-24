@@ -9,7 +9,7 @@ import { demoSession } from './demo.js';
 
 const $ = id => document.getElementById(id), { W, GAP, clamp, lerp, ease, easeOut, easeInOut } = art;
 const cv = $('stage'), cx = cv.getContext('2d', { alpha: false }), css = (k, v) => document.documentElement.style.setProperty(k, v);
-const cur = () => document.body.dataset.view, view = v => { document.body.dataset.view = v; layout(); };
+const cur = () => document.body.dataset.view, view = v => { document.body.dataset.view = v; layout(); steps(); };
 let mode = 'row'; const setMode = m => { mode = document.body.dataset.mode = m; };
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), LAST = FLOWERS.length - 1;
 
@@ -20,8 +20,8 @@ function layout() {
   vw = innerWidth; vh = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
   const w = Math.round(vw * dpr), h = Math.round(vh * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const sw = Math.min(vw, vh * .62); k = sw / W; H = vh / k; ox = (vw - sw) / 2; x0 = -ox / k; x1 = (vw - ox) / k;
-  MINI = wide() ? { x: x1 - 230, y: 330, z: .33 } : { x: W - 168, y: 262, z: .26 };
-  css('--ox', `${ox}px`); css('--sw', `${sw}px`);
+  MINI = wide() ? { x: (vw * .07 - ox) / k + 150, y: H - 190, z: .34 } : { x: W - 168, y: 262, z: .26 };
+  css('--ox', `${wide() ? vw * .07 : ox}px`); css('--sw', `${wide() ? Math.min(vw >= 1700 && vh >= 900 ? 540 : 440, vw * .32) : sw}px`);
   const b = $('toBunch').style; b.left = `${ox + (MINI.x - 150) * k}px`; b.top = `${(MINI.y - 225) * k}px`; b.width = `${300 * k}px`; b.height = `${285 * k}px`;
 }
 addEventListener('resize', () => { layout(); if (cur() === 'gift') measure(); });
@@ -29,6 +29,7 @@ visualViewport?.addEventListener('resize', kb); visualViewport?.addEventListener
 function kb() { const v = visualViewport, h = innerHeight - v.height - v.offsetTop; css('--kb', `${h > 90 && v.scale < 1.05 ? h : 0}px`); } // 键盘弹出来，字和输入框跟着往上让
 const setStage = c => { c.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, 0); c.globalAlpha = 1; };
 const toStage = e => [(e.clientX - ox) / k, e.clientY / k];
+const sideX = () => (vw * .655 - ox) / k; // 宽屏时花放在哪里
 /** 当前这一屏底下那块字有多高（舞台单位） */
 const footTop = () => { const f = document.querySelector(cur() === 'shop' ? { row: '#cap', all: '#spread', bunch: '#note' }[mode] : `#${cur()} .foot:not([hidden])`); return f ? f.getBoundingClientRect().top / k : H; };
 
@@ -46,7 +47,7 @@ function tick(now) { const d = now - lastTick; lastTick = now; if (d < 1000 && n
 const rec = o => ses.ev.push({ t: Math.round(clock), ...o });
 function closeLook() { if (lookAt >= 0) { const d = Math.min(60000, clock - lookFrom); if (d >= 3000 && ses.ev.length < 260) { ses.ev.push({ t: Math.round(lookFrom), k: 'look', f: lookAt, d: Math.round(d) }); ses.ev.sort((a, b) => a.t - b.t); } } lookAt = -1; }
 const centre = () => clamp(Math.round(pos), 0, LAST);
-const rowTop = () => 290, rowBottom = () => (wide() ? H - 440 : footTopRow - 46); let footTopRow = 1500;
+const rowTop = () => (wide() ? 150 : 296), rowBottom = () => (wide() ? H - 130 : footTopRow - 40); let footTopRow = 1500;
 let bunchP = { x: W / 2, y: 1100, z: 1 }; // 花束在“看花束”时的位置，拖动和点选都按它换算
 
 function spot(f) { // 给“拿这枝”找个舒服的位置：离别的花远一点，主花靠中间，细的往外伸
@@ -77,7 +78,7 @@ function ask(s) { keepSay(); sel = s; lift = { s: s.s, q: 0 }; askAt = performan
 function keepSay() { if (!sel) return; const v = $('say').value.trim(); if (v) ses.says[sel.s] = v; else delete ses.says[sel.s]; }
 function unselect() { sel = null; lift = null; if (document.activeElement === $('say')) $('say').blur(); note(); }
 function note() {
-  const n = alive().length; $('say').hidden = $('putBack').hidden = !sel; $('toWrap').hidden = n < 3; $('more').hidden = full();
+  const n = alive().length; $('say').hidden = $('putBack').hidden = !sel; $('toWrap').hidden = n < 3; $('more').hidden = full(); $('more').classList.toggle('line', !sel && n >= 3); $('toWrap').classList.toggle('line', !!sel);
   $('nname').textContent = sel ? FLOWERS[sel.f].cn : n ? `${n} 枝` : '还没有花'; $('nline').textContent = sel ? '写一句，TA 会在影片里看到。不写也行。' : n ? advise() || '点一枝写句话，拖动可以换位置。' : '回去挑一枝。';
 }
 function toRow() { keepSay(); unselect(); setMode('row'); poke(); refresh(); }
@@ -93,14 +94,41 @@ function advise() { // 店主的提醒：只看花束的搭配，不替人挑
   if (n >= 4 && !by('main')) return '还缺一枝站中间的，看看芍药、玫瑰、绣球。';
   return '';
 }
-function refresh() { const n = alive().length; $('who').textContent = `${ses.to ? `给${ses.to}` : '一束花'}${n ? `，${n} 枝` : ''}`; $('tip').textContent = n ? advise() : '左右滑着看。看中哪一枝，往上拎，或者点“拿这枝”。'; $('toBunch').hidden = !n; $('toBunch').setAttribute('aria-label', `看看花束，现在 ${n} 枝`); label(true); note(); }
+function refresh() { const n = alive().length; $('tip').textContent = n ? advise() : '左右滑着看，看中哪一枝就往上拎。'; $('toBunch').hidden = !n; $('toBunch').setAttribute('aria-label', `看看花束，现在 ${n} 枝`); label(true); note(); steps(); }
 let shown = -1;
-function label(force) { const i = centre(); if (i === shown && !force) return; shown = i; const f = FLOWERS[i]; $('fno').textContent = `${i + 1} / ${FLOWERS.length}`; $('fname').textContent = f.cn; $('fline').textContent = f.line; $('prev').disabled = i === 0; $('next').disabled = i === LAST; $('take').disabled = full(); for (const d of [0, 1, -1]) art.loadBig(i + d); }
+function label(force) { const i = centre(); if (i === shown && !force) return; shown = i; const f = FLOWERS[i]; $('fname').textContent = f.cn; $('fline').textContent = f.line; $('prev').disabled = i === 0; $('next').disabled = i === LAST; $('take').disabled = full(); $('scrub').value = i; $('scrub').setAttribute('aria-valuetext', `${f.cn}，第 ${i + 1} 种，共 ${FLOWERS.length} 种`); for (const d of [0, 1, -1]) art.loadBig(i + d); }
+
+/* ---------- 色带：26 种花各裁一条，划到哪里就看哪一枝 ---------- */
+const strip = $('strip'), sg = strip.getContext('2d'), petals = new Image(); let stripKey = ''; petals.onload = () => (stripKey = ''); petals.src = 'img/band.webp'; // 每种花最干净的一小片花瓣，40×132 一格
+function drawStrip() {
+  const w = strip.clientWidth, h = strip.clientHeight, have = new Set(alive().map(s => s.f)), key = `${w}|${h}|${pos.toFixed(2)}|${[...have]}`; if (!w || key === stripKey) return; stripKey = key;
+  strip.width = w * dpr; strip.height = h * dpr; sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high'; const cw = w / FLOWERS.length, base = h - 9;
+  FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals.complete && petals.naturalWidth) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
+}
+$('scrub').oninput = e => { wake(); poke(); const i = +e.target.value; if (i !== Math.round(target)) ping(i, .2); target = i; };
+
+/* ---------- 四步：随时能回去 ---------- */
+const STEPS = ['shop', 'wrap', 'write', 'send'], tabs = [...document.querySelectorAll('#steps button')];
+function steps() { const v = cur(), n = alive().length; $('count').textContent = n || ''; tabs.forEach(b => { const on = b.dataset.go === v; on ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); b.setAttribute('aria-disabled', b.dataset.go !== 'shop' && n < 3); }); }
+tabs.forEach(b => (b.onclick = () => go(b.dataset.go)));
+let going = false;
+async function go(v) {
+  const from = cur(); if (going || !STEPS.includes(from)) return; wake(); poke(); if (v !== 'shop' && alive().length < 3) { $('tip').textContent = `再挑 ${3 - alive().length} 枝就能包起来。`; return; }
+  if (v === from) { if (v === 'shop' && mode !== 'row') toRow(); return; } going = true;
+  try {
+    if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') [0, .4, .9].forEach(d => crinkle(.8, .1, d)); }
+    if (from === 'write') readCard(); if (from === 'send') { stopSound(); film = null; playing = false; }
+    if (v === 'shop') { setMode('bunch'); view('shop'); refresh(); }
+    if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); Object.keys(art.PAPER_SET).forEach(p => art.loadPaper(p)); Object.keys(art.RIBBON_SET).forEach(p => art.loadRibbon(p)); }
+    if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); }
+    if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA'}会收到这个。`; $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); fhNow = 0; view('send'); }
+  } finally { going = false; }
+}
 
 /* ---------- 手势 ---------- */
 const hitStem = (x, y) => { const P = bunchP; let best = null; for (const s of alive()) { const [hx, hy] = art.headAt(s), d = Math.hypot((x - P.x) / P.z - hx, (P.y - y) / P.z - hy) / FLOWERS[s.f].size; if (d < 1.05 && (!best || d < best.d)) best = { d, s }; } return best?.s; };
-const gridBox = () => [Math.max(x0, wide() ? -1200 : 0), Math.min(x1, wide() ? 2280 : W), wide() ? 200 : 190, H - (wide() ? 300 : 330)];
-const indexAt = x => clamp(Math.round(pos + (x - W / 2) / GAP), 0, LAST);
+const gridBox = () => [wide() ? x0 + vw * .06 / k : 0, wide() ? x1 - vw * .06 / k : W, wide() ? 225 : 170, wide() ? H - 240 : footTop() - 20];
+const indexAt = x => clamp(Math.round(pos + (x - art.ROW.cx) / GAP / (x < art.ROW.cx ? art.ROW.left : 1)), 0, LAST);
 cv.addEventListener('pointerdown', e => {
   wake(); poke(); const v = cur(); const [x, y] = toStage(e);
   if (v === 'gift') { if (peel) return grab(e); strum = true; return tapGift(e); } if (v !== 'shop') return; if (document.activeElement === $('say')) $('say').blur();
@@ -149,7 +177,7 @@ const to = (v, x, s) => lerp(v, x, 1 - Math.exp(-dt * s)); // 不管屏幕多少
 function frame(now) {
   requestAnimationFrame(frame); tick(now); dt = Math.min(.05, (now - frameAt) / 1000 || 1 / 60); frameAt = now; const t = now / 1000, v = cur();
   if (film && (v === 'send' || v === 'gift')) return playFilm(now); art.drawTable(cx, mood); if (v === 'load') return; setStage(cx);
-  if (v === 'door') { doorQ = to(doorQ, 1, 2.2); const w = wide(), s = w ? Math.min(1.15, H / 1050) : Math.min(1.02, (footTop() - 150) / 760), x = w ? vw * .29 / k - ox / k - 460 * s : 76 - 14 * s, y = w ? H / 2 - 330 * s : Math.max(96, (footTop() - 640 * s) * .42); art.drawLogo(cx, x, y + (1 - ease(doorQ)) * 60, s, { t, alpha: ease(doorQ) }); return art.drawLight(cx, H, t, mood, { x0, x1 }); }
+  if (v === 'door') { doorQ = to(doorQ, 1, 2.2); const w = wide(), s = w ? Math.min(1.35, H / 1050) : Math.min(1.02, (footTop() - 150) / 760), x = w ? sideX() - 460 * s : 76 - 14 * s, y = w ? H / 2 - 330 * s : Math.max(96, (footTop() - 640 * s) * .42); art.drawLogo(cx, x, y + (1 - ease(doorQ)) * 60, s, { t, alpha: ease(doorQ) }); return art.drawLight(cx, H, t, mood, { x0, x1 }); }
   shopFrame(now, t, v);
 }
 let doorQ = 0, warmed = '';
@@ -158,11 +186,11 @@ function warmUp() { // 进店以后趁空闲，一枝一枝备好
   const step = () => { if (i > LAST || warmed !== key || cur() !== 'shop') { if (i <= LAST) warmed = ''; else art.loadWraps(ses.paper, ses.ribbon).catch(() => {}); return; } if (!drag && mode === 'row') art.warm(i++, rowTop(), rowBottom()); setTimeout(() => later(step), 40); }; setTimeout(step, 700);
 }
 function shopFrame(now, t, v) {
-  const shop = v === 'shop', ls = alive(), e0 = cam < .02;
+  const shop = v === 'shop', ls = alive(), e0 = cam < .02, at = wide() ? { x: sideX() } : {}; art.ROW.cx = wide() ? sideX() : W / 2; art.ROW.left = wide() ? 2.6 : 1; if (shop && mode === 'row') drawStrip();
   if (shop) {
     warmUp(); const p0 = pos; pos = to(pos, target, drag?.mode === 'row' ? 26 : 9.5); if (Math.abs(pos - target) < .0008) pos = target; vel = lerp(vel, (pos - p0) / dt, .2); label(); enter = to(enter, 1, 2.6);
     const i = centre(), still = mode === 'row' && Math.abs(pos - i) < .12 && !held; if (still && i !== lookAt) { closeLook(); lookAt = i; lookFrom = clock; } else if (!still && lookAt >= 0 && i !== lookAt) closeLook();
-    if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 130, (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34 }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
+    if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
   }
   const camT = shop && mode !== 'bunch' ? 0 : 1; cam = to(cam, camT, 5.2); if (Math.abs(cam - camT) < .0015) cam = camT; grid = to(grid, shop && mode === 'all' ? 1 : 0, 4.6); if (grid < .002) grid = 0; if (grid > .998) grid = 1;
   const wrapping = v === 'wrap' || v === 'write'; wrapP = clamp(wrapP + dt * (wrapping ? .62 : -2.2)); bandP = clamp(bandP + dt * (wrapping && wrapP > .72 ? .8 : -3));
@@ -172,8 +200,8 @@ function shopFrame(now, t, v) {
   if (e < .999 && shop) art.drawRow(cx, pos, rowTop(), rowBottom(), { x0, x1, dy, grid, gridBox: box, tilt: clamp(vel * .012, -.07, .07), skip: held?.from === 'row' ? held.f : back ? back.f : mode === 'bunch' ? taken : -1, big: Math.abs(vel) < 9 });
   if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawLying(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m, up: (1 - q) * .6 }); if (back.q >= 1) back = null; }
   /* 花束 */
-  let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y - easeInOut(grid) * 520 }, bunchP, e);
-  else if (wide()) P = art.fit(ls, true, 70, H - 70, { max: 1.04, x: (vw * .33 - ox) / k }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, true, 70, f - 40, { max: 1 }) : art.fit(ls, true, 40, Math.max(f + 90, H * .34), { max: .8 }); }
+  let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y + easeInOut(grid) * (wide() ? 760 : -520) }, bunchP, e);
+  else if (wide()) P = art.fit(ls, true, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, true, 130, f - 40, { max: 1 }) : art.fit(ls, true, 130, Math.max(f + 90, H * .36), { max: .8 }); }
   if (!shop) { pose = pose ? { x: to(pose.x, P.x, 4.2), y: to(pose.y, P.y, 4.2), z: to(pose.z, P.z, 4.2) } : P; P = pose; } else pose = P;
   art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wrap: wrapP, ribbon: bandP, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, k * dpr) });
   if (held && drag) { // 手里拎着的一枝
@@ -184,7 +212,13 @@ function shopFrame(now, t, v) {
 }
 
 /* ---------- 影片播放 ---------- */
-let box = { x: 0, y: 0, s: 1 };
+let fhNow = 0, boxKey = '';
+const ICON = { play: 'M17 12v24l20-12z', again: 'M35 24a11 11 0 1 1-4-8.5M31.5 8v8h-8' };
+function playBox(x, y, w, h) { // 影片上盖一个看不见的按钮：点一下停，再点接着放
+  const s = playing ? '' : filmT >= film.dur ? 'again' : 'play', key = [x, y, w, h].map(Math.round) + s, b = $('play'); b.style.setProperty('--p', clamp(filmT / film.dur)); if (key === boxKey) return; boxKey = key;
+  Object.assign(b.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); b.dataset.s = s; b.setAttribute('aria-label', s === 'again' ? '再放一遍' : s ? '接着放' : '暂停'); if (s) b.querySelector('path').setAttribute('d', ICON[s]);
+}
+$('play').onclick = () => { wake(); if (!film) return; if (playing) { playing = false; stopSound(); } else if (filmT >= film.dur) preview(); else { tune = ac ? music.player(ac, film.score, filmT) : null; playing = true; filmLast = performance.now(); } };
 function playFilm(now) {
   const step = Math.min(.1, (now - filmLast) / 1000); filmLast = now;
   if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
@@ -194,7 +228,8 @@ function playFilm(now) {
   }
   const live = filmT >= film.dur, tt = live ? film.dur + (now / 1000) % 1e4 : filmT, o = { live, lift: giftSel ? { s: giftSel.s, q: (giftQ = to(giftQ, 1, 9)) } : null };
   if (cur() === 'gift') { cx.setTransform(1, 0, 0, 1, 0, 0); film.draw(cx, tt, { ...o, label: false, wide: wide(), room: giftRoom }); if (peel) drawPeel(now); return; }
-  const side = wide(), fh = side ? Math.min(vh * .86, vw * .8) : Math.max(200, document.querySelector('#send .foot').getBoundingClientRect().top - 44), fw = fh * 9 / 16, q = Math.min(1, fh * dpr / 1920), w = Math.round(1080 * q), h = Math.round(1920 * q), x = (side ? vw * .33 : vw / 2) - fw / 2, y = side ? (vh - fh) / 2 : 20;
+  const side = wide(), top = side ? vh * .07 : 62, room = side ? vh * .86 : Math.max(130, document.querySelector('#send .foot').getBoundingClientRect().top - top - 26); fhNow = fhNow ? to(fhNow, room, 9) : room;
+  const fh = fhNow, fw = fh * 9 / 16, q = Math.min(1, room * dpr / 1920), w = Math.round(1080 * q), h = Math.round(1920 * q), x = (side ? vw * .655 : vw / 2) - fw / 2, y = top; playBox(x, y, fw, fh);
   if (!off || off.width !== w || off.height !== h) { off = document.createElement('canvas'); off.width = w; off.height = h; } film.draw(off.getContext('2d', { alpha: false }), tt, o);
   art.drawTable(cx, mood); cx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [b, oy, a] of [[60, 26, .26], [16, 7, .24], [3, 1.5, .3]]) { cx.save(); cx.shadowColor = `rgba(46,38,52,${a})`; cx.shadowBlur = b * dpr; cx.shadowOffsetX = oy * .5 * dpr; cx.shadowOffsetY = oy * dpr; cx.fillStyle = '#ccc'; cx.fillRect(x, y, fw, fh); cx.restore(); } cx.drawImage(off, x, y, fw, fh); // 像一张刚洗出来的照片，放在台面上
 }
@@ -204,30 +239,34 @@ document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? 
 
 /* ---------- 包花、写卡片 ---------- */
 function swatches(id, set, key, nameId) {
-  $(nameId).textContent = set[ses[key]].cn;
-  $(id).replaceChildren(...Object.entries(set).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); await (key === 'paper' ? art.loadPaper(v) : art.loadRibbon(v)); ses[key] = v; $(nameId).textContent = o.cn; if (key === 'paper') wrapP = Math.min(wrapP, .3); bandP = 0; crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
+  const name = o => `${o.cn}${o.mat ?? '真丝带'}`; $(nameId).textContent = name(set[ses[key]]);
+  $(id).replaceChildren(...Object.entries(set).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); await (key === 'paper' ? art.loadPaper(v) : art.loadRibbon(v)); ses[key] = v; $(nameId).textContent = name(o); if (key === 'paper') wrapP = Math.min(wrapP, .3); bandP = 0; crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
 }
-$('toWrap').onclick = async () => { wake(); keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); await art.loadWraps(ses.paper, ses.ribbon); [0, .4, .9].forEach(d => crinkle(.8, .1, d)); view('wrap'); Object.keys(art.PAPER_SET).forEach(p => art.loadPaper(p)); Object.keys(art.RIBBON_SET).forEach(p => art.loadRibbon(p)); };
-$('backShop').onclick = () => { setMode('bunch'); view('shop'); poke(); refresh(); };
-$('toWrite').onclick = () => { wake(); $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); };
+$('toWrap').onclick = () => go('wrap'); $('toWrite').onclick = () => go('write'); $('toSend').onclick = () => go('send');
 const grow = () => { const c = $('card'); c.style.height = 'auto'; c.style.height = `${c.scrollHeight}px`; }; $('card').oninput = grow;
 const readCard = () => { ses.card = $('card').value.trim(); ses.from = $('from').value.trim(); };
-$('backWrap').onclick = () => { readCard(); view('wrap'); };
 
 /* ---------- 发送 ---------- */
-$('toSend').onclick = async () => { readCard(); wake(); stopSound(); ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA'}会收到这个。`; $('copy').textContent = `复制链接，发给${ses.to || ' TA'}`; film = null; stems = alive(); await startFilm(outgoing()); view('send'); };
 const outgoing = () => { // 送出去的只有对方该看到的：关掉的犹豫、没列出来的停留，影片和链接里都不留
   const drop = new Set(ses.hide || []), all = hesitations(ses), keep = new Set(all.filter(h => !drop.has(h.i)).flatMap(h => h.idx)), dead = new Set(all.filter(h => h.kind === 'back' && drop.has(h.i)).map(h => h.s));
   return { ...ses, hide: [], ev: ses.ev.filter((e, i) => (e.k === 'look' || e.k === 'leave' ? keep.has(i) : !dead.has(e.s))) };
 };
-function hesList() { const all = hesitations(ses); $('hes').replaceChildren(...(all.length ? all.map(h => { const l = document.createElement('label'), c = document.createElement('input'), s = document.createElement('span'); c.type = 'checkbox'; c.checked = !ses.hide.includes(h.i); s.textContent = h.line; c.onchange = () => { ses.hide = c.checked ? ses.hide.filter(x => x !== h.i) : [...ses.hide, h.i]; startFilm(outgoing()); }; l.append(c, s); return l; }) : [Object.assign(document.createElement('p'), { textContent: '这次挑得很干脆，没有犹豫过。', className: 'soft' })])); }
+function hesList() {
+  const all = hesitations(ses), count = () => { const on = all.filter(h => !ses.hide.includes(h.i)).length; $('hesN').textContent = !all.length ? '没有犹豫过' : on === all.length ? `${on} 条都给看` : on ? `${all.length} 条里给看 ${on} 条` : '都不给看'; }; count();
+  $('hes').replaceChildren(...(all.length ? all.map(h => { const l = document.createElement('label'), c = document.createElement('input'), s = document.createElement('span'); c.type = 'checkbox'; c.checked = !ses.hide.includes(h.i); s.textContent = h.line; c.onchange = () => { ses.hide = c.checked ? ses.hide.filter(x => x !== h.i) : [...ses.hide, h.i]; count(); preview(); }; l.append(c, s); return l; }) : [Object.assign(document.createElement('p'), { textContent: '这次挑得很干脆。', className: 'soft' })]));
+}
+const canShare = !!navigator.share && matchMedia('(pointer:coarse)').matches; $('copyRow').hidden = !canShare;
+let link = '';
 const linkOf = async s => `${location.origin}${location.pathname}#${await S.encode(s)}`;
-$('copy').onclick = async () => { const url = await linkOf(outgoing()); try { await navigator.clipboard.writeText(url); $('msg').textContent = local ? '复制好了。现在是本机预览，这个链接只有这台电脑能打开，放到网上以后才能发给 TA。' : '复制好了，发过去吧。'; } catch { $('msg').textContent = '浏览器不让复制。长按下面这行自己选：' + url; } };
-$('mp4').onclick = async () => { const b = $('mp4'); b.disabled = true; stopSound(); playing = false; try { const s = outgoing(), f = buildFilm(s); await f.ready(); $('msg').textContent = '正在配音乐'; const blob = await exportMp4(f, await music.renderScore(f.score), p => ($('msg').textContent = `正在存视频，${Math.round(p * 100)}%`)); save(blob, `给${ses.to || 'TA'}的花.mp4`); $('msg').textContent = `存好了，${(blob.size / 1e6).toFixed(1)} MB，可以直接用微信发。`; } catch (e) { console.error(e); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
-$('sheet').onclick = async () => { const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => save(b, `花店单子-给${ses.to || 'TA'}.png`)); $('msg').textContent = '单子存好了。发给任何一家花店，照着就能配。'; };
+async function preview() { const s = outgoing(); link = await linkOf(s); await startFilm(s); }
+const said = new Map();
+function flash(b, text, ms = 2600) { const el = b.querySelector('i') ?? b; clearTimeout(said.get(b)?.t); const old = said.get(b)?.old ?? el.textContent; el.textContent = text; said.set(b, { old, t: ms ? setTimeout(() => { el.textContent = old; said.delete(b); }, ms) : 0 }); }
+async function copy(b) { try { await navigator.clipboard.writeText(link); flash(b, '复制好了'); $('msg').textContent = local ? '现在是本机预览，这个链接只有这台电脑能打开。' : ''; } catch { $('msg').textContent = '浏览器不让复制。长按下面这行自己选：' + link; } }
+$('copy').onclick = () => copy($('copy'));
+$('share').onclick = async () => { if (!canShare) return copy($('share')); try { await navigator.share({ title: ses.to ? `给${ses.to}的花` : '给你的花', text: '我一枝一枝给你挑了一束花。', url: link }); } catch (e) { if (e.name !== 'AbortError') copy($('copy')); } };
+$('mp4').onclick = async () => { const b = $('mp4'); b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.ready(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); save(blob, `给${ses.to || 'TA'}的花.mp4`); flash(b, `存好了，${(blob.size / 1e6).toFixed(1)} MB`, 6000); } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
+$('sheet').onclick = async () => { const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => save(b, `花店单子-给${ses.to || 'TA'}.png`)); flash($('sheet'), '存好了，发给花店就行', 5000); };
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-$('again').onclick = () => { wake(); startFilm(outgoing()); };
-$('backWrite').onclick = () => { stopSound(); film = null; playing = false; view('write'); };
 
 /* ---------- 收花的人：花上盖着一张雪梨纸 ---------- */
 let gift = null, peel = null, tug = null, tissue = null;
@@ -256,9 +295,10 @@ let giftRoom; // 展签从哪里开始，花束就停在它上面
 function measure() { if (!gift || !film) return; const e = $('giftEnd'), was = e.hidden; e.style.visibility = 'hidden'; e.hidden = false; const fr = film.frame(cx); giftRoom = e.getBoundingClientRect().top * dpr / fr.sc - 46; e.hidden = was; e.style.visibility = ''; }
 function fillTag() { talk(null); $('readCard').hidden = !gift.card; const n = Object.keys(gift.says).length; $('giftHint').textContent = n ? '点一枝看原因。手指划过去，花会响。' : '手指从花上划过去，花会响。'; $('tagTitle').textContent = film.title; $('tagSign').textContent = film.sign; $('tagMat').textContent = film.mat; $('tagStay').textContent = film.stay; measure(); }
 function endGift() { fillTag(); $('giftEnd').hidden = false; }
-function talk(name, s) { $('tag').hidden = !!s; $('talk').hidden = !s; if (s) { $('talkName').textContent = name; $('talkSay').textContent = s; $('talkSay').classList.toggle('long', s.length > 30); } }
+function talk(name, s) { showCard(false); $('tag').hidden = !!s; $('talk').hidden = !s; if (s) { $('talkName').textContent = name; $('talkSay').textContent = s; $('talkSay').classList.toggle('long', s.length > 30); } }
+function showCard(on) { $('giftCard').hidden = !on; $('readCard').textContent = on ? '收起卡片' : '看卡片'; $('giftHint').hidden = on; if (on) { $('tag').hidden = $('talk').hidden = true; $('gcTo').textContent = gift.to ? `${gift.to}：` : ''; $('gcSay').textContent = gift.card; $('gcFrom').textContent = gift.from; } }
 $('replay').onclick = () => { $('giftEnd').hidden = true; startFilm(gift); };
-$('readCard').onclick = () => { const on = $('talk').hidden || giftSel; giftSel = null; talk(gift.from ? `${gift.from}写的卡片` : '卡片', on ? gift.card : ''); };
+$('readCard').onclick = () => { const on = $('giftCard').hidden; giftSel = null; if (on) { crinkle(.3, .05); showCard(true); } else talk(null); };
 function tapGift(e, sliding) { // 点一枝看它的话；手指划过去，花会一枝一枝响
   if (!film || filmT < film.T.tail + 1.2) return; const fr = film.frame(cx), sc = fr.sc / dpr, s = film.pick(cx, e.clientX / sc - fr.side, e.clientY / sc, wide(), giftRoom);
   if (!s) { if (!sliding) { giftSel = null; talk(null); } return; } if (giftSel?.s === s.s) return;

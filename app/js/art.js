@@ -251,8 +251,11 @@ export function drawBouquet(c, P, stems, { t = 0, sway = 0, wrap = 0, ribbon = 0
 
 /* ---------- 台面上的一排花，和铺开的一整桌 ---------- */
 export const GAP = 830;
+/** 一排花的正中在哪里；宽屏时字在左边，看过的花多往左让一段，不压着字 */
+export const ROW = { cx: W / 2, left: 1 };
+const offOf = d => ROW.cx + d * GAP * (d < 0 ? ROW.left : 1);
 /** 第 i 种花在一排里的姿势 */
-export function rowPose(i, pos, top, bottom) { return plate(i, top, bottom, { cx: W / 2 + (i - pos) * GAP, width: 810 }); }
+export function rowPose(i, pos, top, bottom) { return plate(i, top, bottom, { cx: offOf(i - pos), width: 810 }); }
 const tiny = mk(1, 1).getContext('2d');
 /** 空闲时先把一枝拼好、影子算好，铺开时就不顿 */
 export function warm(i, top, bottom) { const p = rowPose(i, i, top, bottom); drawLying(tiny, i, p.x, p.y, p.rot, { ...p, big: false }); }
@@ -265,7 +268,7 @@ export function gridCell(i, x0, x1, top, bottom) {
 export function drawRow(c, pos, top, bottom, { x0 = 0, x1 = W, dy = 0, grid = 0, gridBox = null, skip = -1, raise = null, tilt = 0, big = true } = {}) {
   const e = easeInOut(grid), cy = (top + bottom) / 2;
   FLOWERS.forEach((f, i) => {
-    const off = W / 2 + (i - pos) * GAP; if (i === skip || (grid <= 0 && (off < x0 - 560 || off > x1 + 560))) return; const p = rowPose(i, pos, top, bottom); p.rot += tilt; let up = 0;
+    const off = offOf(i - pos); if (i === skip || (grid <= 0 && (off < x0 - 560 || off > x1 + 560))) return; const p = rowPose(i, pos, top, bottom); p.rot += tilt; let up = 0;
     if (e > 0) { const g = gridCell(i, ...gridBox), s = Math.min(g.w * .96 / 810, g.h * .94 / (bottom - top)), k = lerp(1, s, e); p.x = lerp(p.x, g.x + (p.x - off) * s, e); p.y = lerp(p.y, g.y + (p.y - cy) * s, e); p.r *= k; p.len *= k; }
     if (raise && raise.f === i) { up = raise.up; p.y -= up * 110; p.r *= 1 + up * .05; p.len *= 1 + up * .05; }
     drawLying(c, i, p.x, p.y + dy, p.rot, { ...p, up, big: big && e < .5 });

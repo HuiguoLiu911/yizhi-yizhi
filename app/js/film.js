@@ -32,7 +32,7 @@ const materials = (ses, stems) => `${[...new Set(stems.map(s => FLOWERS[s.f].cn)
 
 const SP = 1.12; // 影片里包得比手快一点
 export function buildFilm(ses) {
-  const st = stats(ses), hidden = new Set(ses.hide ?? defaultHidden(ses)), hes = hesitations(ses).filter(h => !hidden.has(h.i)), mood = art.moodAt(ses.at);
+  const st = stats(ses), hidden = new Set(ses.hide ?? defaultHidden(ses)), hes = hesitations(ses).filter(h => !hidden.has(h.i)), mood = art.skyAt(ses.at);
   const final = new Map(st.stems.map(s => [s.s, s])), puts = new Map(ses.ev.filter(e => e.k === 'put').map(e => [e.s, e])), acts = [];
   ses.ev.forEach((e, i) => {
     const h = hes.find(x => x.i === i);

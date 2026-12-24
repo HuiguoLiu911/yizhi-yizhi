@@ -65,19 +65,34 @@ function soft(cv, g, blur, k = Math.min(1, 90 / g.r)) {
 }
 const tint = (s, rgb) => { const o = mk(s.cv.width, s.cv.height), c = o.getContext('2d'); c.drawImage(s.cv, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = `rgb(${rgb})`; c.fillRect(0, 0, o.width, o.height); return { ...s, cv: o }; };
 
-/* ---------- 台面：一块熨过又摊开的亚麻布。织纹来自扫描的实物，皱褶是布料模拟出来的，颜色跟着挑花的时间走 ---------- */
-export const MOODS = {
-  morning: { cn: '早上', base: ['#d9dfe0', '#c0cacf'], shade: '186,199,214' },
-  day: { cn: '白天', base: ['#e6e1d6', '#d3ccbf'], shade: '196,194,204' },
-  dusk: { cn: '傍晚', base: ['#e8cdb6', '#d1a98e'], shade: '207,184,187' },
-  night: { cn: '夜里', base: ['#c3bdc8', '#a19aab'], shade: '168,167,190' },
-};
-export const moodAt = ts => { const h = new Date(ts).getHours(); return h >= 5 && h < 9 ? 'morning' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night'; }; // 早上灰蓝、白天米白、傍晚杏色、夜里淡紫（index.html 开头也有一份底色，要一起改）
+/* ---------- 台面：一块熨过又摊开的亚麻布。织纹来自扫描的实物，皱褶是布料模拟出来的 ---------- */
+/** 一整天都是同一块布，变的是窗外的光。每行一个钟点，中间一点点过渡：布亮处、布暗处、照着的地方、影子里、窗影斜多少、挪多少、叶影多深、多虚。
+ *  index.html 开头也有一份（只有布亮处那一栏），要一起改 */
+export const SKY = [
+  [0, '#c4bfca', '#a29cad', '#f3f1fb', '#aba9c4', .92, .02, .62, 1.7],
+  [5, '#c4bfca', '#a29cad', '#f3f1fb', '#aba9c4', 1.06, -.08, .62, 1.7], // 月光
+  [6.5, '#d5d5da', '#b7bac4', '#fbf8fb', '#b4bace', 1.24, -.13, .74, 1.6], // 天刚亮
+  [8, '#e1e2dd', '#c9cdca', '#fffdf8', '#bcc4d0', 1.18, -.08, .9, 1.25], // 早上
+  [10.5, '#e6e1d6', '#d3ccbf', '#ffffff', '#c4c2cc', 1.02, -.02, 1, 1], // 白天
+  [14, '#e6e1d6', '#d3ccbf', '#ffffff', '#c4c2cc', 1, .01, 1, 1],
+  [16.2, '#e8dfd2', '#d3c5b4', '#fffaf1', '#c8bdc6', 1.2, .06, .98, 1.1], // 太阳偏西
+  [17.6, '#e6d6ca', '#cab5ab', '#fff3e8', '#bfb0c0', 1.42, .11, .92, 1.3], // 落日
+  [19, '#d2c7cb', '#b0a4ae', '#faf3f6', '#b2a9c1', 1.3, .10, .72, 1.6], // 天快黑
+  [20.5, '#c4bfca', '#a29cad', '#f3f1fb', '#aba9c4', .9, .05, .62, 1.7],
+  [24, '#c4bfca', '#a29cad', '#f3f1fb', '#aba9c4', .92, .02, .62, 1.7],
+];
+const rgbOf = v => [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16));
+/** 这个时刻的光。五分钟一格，看不出是一格一格换的 */
+export function skyAt(ts) {
+  const d = new Date(ts), n = Math.floor((d.getHours() * 60 + d.getMinutes()) / 5), h = n / 12, i = SKY.findIndex(r => r[0] > h), p = SKY[i - 1], q = SKY[i], f = (h - p[0]) / (q[0] - p[0]), e = f * f * (3 - 2 * f);
+  const col = k => { const A = rgbOf(p[k]), B = rgbOf(q[k]); return A.map((v, j) => Math.round(lerp(v, B[j], e))); }, num = k => lerp(p[k], q[k], e), hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  return { id: 's' + n, base: [hex(col(1)), hex(col(2))], lit: col(3).join(','), shade: col(4).join(','), lean: num(5), slide: num(6), leaf: num(7), haze: num(8) };
+}
 const GR = new Map();
-function ground(w, h, moodId) {
-  const key = `${w}|${h}|${moodId}`; if (GR.has(key)) return GR.get(key);
-  for (const [o, v] of GR) if (o.endsWith('|' + moodId) && v.width > w && Math.abs(v.width / v.height - w / h) < .004) { const s = mk(w, h), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(v, 0, 0, w, h); GR.clear(); GR.set(key, s); return s; } // 画面降一档精细度时，缩小现成的，不重做
-  const m = MOODS[moodId], cv = mk(w, h), c = cv.getContext('2d'), g = c.createRadialGradient(w * .22, h * .12, 0, w * .22, h * .12, Math.hypot(w, h));
+function ground(w, h, sky) {
+  const hue = sky.base.join(), key = `${w}|${h}|${hue}`; if (GR.has(key)) return GR.get(key);
+  for (const [o, v] of GR) if (o.endsWith('|' + hue) && v.width > w && Math.abs(v.width / v.height - w / h) < .004) { const s = mk(w, h), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(v, 0, 0, w, h); GR.clear(); GR.set(key, s); return s; } // 画面降一档精细度时，缩小现成的，不重做
+  const m = sky, cv = mk(w, h), c = cv.getContext('2d'), g = c.createRadialGradient(w * .22, h * .12, 0, w * .22, h * .12, Math.hypot(w, h));
   g.addColorStop(0, m.base[0]); g.addColorStop(.35, m.base[0]); g.addColorStop(1, m.base[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
   if (weave) { // 两张图都以中灰为“不变”，用强光叠上去：比中灰暗的压暗，亮的提亮
     const f = w > h ? FOLD.l : FOLD.p, k = Math.max(w / f.width, h / f.height), s = Math.max(.42, Math.min(w, h * .62) / 1480), n = Math.round(weave.width * s), tile = mk(n, n), q = tile.getContext('2d'); c.imageSmoothingQuality = q.imageSmoothingQuality = 'high'; q.drawImage(weave, 0, 0, n, n);
@@ -85,21 +100,21 @@ function ground(w, h, moodId) {
   }
   if (weave) GR.set(key, cv); if (GR.size > 3) GR.delete(GR.keys().next().value); return cv;
 }
-export function drawTable(c, moodId) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(ground(c.canvas.width, c.canvas.height, moodId), 0, 0); c.restore(); }
+export function drawTable(c, sky, a = 1) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = a; c.drawImage(ground(c.canvas.width, c.canvas.height, sky), 0, 0); c.restore(); }
 
 let light = null;
 const LEAF = [['euca', .44, -.10, 1.75, .8, .80, 2.75], ['silver', 1.02, -.04, 1.5, 1.3, .62, 3.55], ['euca', -.10, .40, 1.45, .3, .5, 1.95]]; // 哪种叶子、从哪里伸进来、多长、晃动的相位、多深、朝哪边
 /** 窗外的光：最后盖在花、纸、字上面，所有东西吃同一份光。叶影是真叶子的剪影 */
-export function drawLight(c, H, t, moodId, { x0 = 0, x1 = W, a = 1 } = {}) {
-  const m = MOODS[moodId], wS = x1 - x0, k = 420 / Math.max(W, Math.min(wS, 2400)), w = Math.round(wS * k), h = Math.round(H * k); if (!light || light.width !== w || light.height !== h) light = mk(w, h);
+export function drawLight(c, H, t, m, { x0 = 0, x1 = W, a = 1 } = {}) {
+  const wS = x1 - x0, k = 420 / Math.max(W, Math.min(wS, 2400)), w = Math.round(wS * k), h = Math.round(H * k); if (!light || light.width !== w || light.height !== h) light = mk(w, h);
   const g = light.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.shadowColor = 'transparent'; g.fillStyle = `rgb(${m.shade})`; g.fillRect(0, 0, w, h);
-  const D = Math.hypot(w, h), drift = Math.sin(t * .045) * .012 * D; g.shadowOffsetX = FAR; g.shadowBlur = D * .028; g.shadowColor = '#fff'; g.fillStyle = '#fff'; // 斜着进来的三道窗光
-  for (const [p, q] of [[-.62, .20], [.235, .56], [.595, 1.02]]) { const x = p * w * 1.35 + drift - FAR, y = q * w * 1.35 + drift - FAR; g.beginPath(); g.moveTo(x + h * .42, -h * .1); g.lineTo(y + h * .42, -h * .1); g.lineTo(y - h * .32, h * 1.1); g.lineTo(x - h * .32, h * 1.1); g.closePath(); g.fill(); }
+  const D = Math.hypot(w, h), drift = Math.sin(t * .045) * .012 * D; g.shadowOffsetX = FAR; g.shadowBlur = D * .028 * m.haze; g.shadowColor = g.fillStyle = `rgb(${m.lit})`; // 斜着进来的三道窗光，跟着钟点挪、跟着太阳高低变斜
+  for (const [p, q] of [[-.62, .20], [.235, .56], [.595, 1.02]]) { const at = m.slide * w + drift - FAR, x = p * w * 1.35 + at, y = q * w * 1.35 + at, u = h * .42 * m.lean, d = h * .32 * m.lean; g.beginPath(); g.moveTo(x + u, -h * .1); g.lineTo(y + u, -h * .1); g.lineTo(y - d, h * 1.1); g.lineTo(x - d, h * 1.1); g.closePath(); g.fill(); }
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0;
   LEAF.forEach(([id, fx, fy, len, sd, al, rot], n) => {
     const i = FLOWERS.findIndex(f => f.id === id), v = A[i].small && inst(i, 3, false); if (!v) return;
-    if (v.goboM !== moodId) { v.gobo = tint(soft(v.cv, v.g, .042, 60 / v.g.r), m.shade); v.goboM = moodId; }
-    const s = h * .11 * len / (v.g.r * v.gobo.k); g.save(); g.globalAlpha = al; g.translate(w * fx, h * fy); g.rotate(rot + Math.sin(t * (.32 + n * .11) + sd * 5) * .028 + Math.sin(t * .9 + sd) * .006); g.scale(s, s); g.drawImage(v.gobo.cv, -v.g.ax * v.gobo.k - v.gobo.pad, -v.gobo.cv.height); g.restore();
+    const G = v.gobos ??= new Map(), key = m.id; if (!G.has(key)) { G.set(key, tint(soft(v.cv, v.g, .042 * m.haze, 60 / v.g.r), m.shade)); if (G.size > 6) G.delete(G.keys().next().value); } const gobo = G.get(key);
+    const s = h * .11 * len / (v.g.r * gobo.k); g.save(); g.globalAlpha = al * m.leaf; g.translate(w * (fx + m.slide * .7), h * fy); g.rotate(rot + (m.lean - 1) * .22 + Math.sin(t * (.32 + n * .11) + sd * 5) * .028 + Math.sin(t * .9 + sd) * .006); g.scale(s, s); g.drawImage(gobo.cv, -v.g.ax * gobo.k - gobo.pad, -gobo.cv.height); g.restore();
   });
   c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = a; c.imageSmoothingQuality = 'high'; c.drawImage(light, x0, 0, wS, H); c.restore();
 }

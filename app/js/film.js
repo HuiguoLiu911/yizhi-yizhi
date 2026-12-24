@@ -131,7 +131,8 @@ export function buildFilm(ses) {
     if (ses.card) { // 卡片：放到花旁边，字一个一个写上去
       const u = easeOut(seg(t, T.card, T.card + 1)), out = easeInOut(seg(t, T.tail - .1, T.tail + .9));
       if (u > 0 && out < 1) {
-        const size = n > 66 ? 56 : n > 34 ? 63 : 76, o = { size, font: FONT.hand, max: 760, lh: 1.4 }, hw = who ? text(c, `${who}：`, 0, 0, { ...o, measure: true }) + 6 : 0, hb = text(c, ses.card, 0, 0, { ...o, measure: true }), hf = by ? size * 1.4 : 0, bh = Math.max(480, hw + hb + hf + 128), k = Math.floor((t - T.write) / .055), y = Math.min(H - 70 - bh / 2, H * .53 + bh / 2 + Math.max(0, H * .47 - 70 - bh) * .4);
+        const fit = size => { const o = { size, font: FONT.hand, max: 760, lh: 1.4 }, hw = who ? text(c, `${who}：`, 0, 0, { ...o, measure: true }) + 6 : 0, hb = text(c, ses.card, 0, 0, { ...o, measure: true }), bh = Math.max(480, hw + hb + (by ? size * 1.4 : 0) + 128); return bh > 1000 && size > 22 ? fit(size * .92) : { size, o, bh }; }; // 分了很多行的，字小一点，卡片不出画面
+        const { size, o, bh } = fit(n > 66 ? 56 : n > 34 ? 63 : 76), k = Math.floor((t - T.write) / .055), y = Math.min(H - 70 - bh / 2, H * .53 + bh / 2 + Math.max(0, H * .47 - 70 - bh) * .4);
         art.drawCard(c, W / 2 + (1 - u) * 260 + out * 200, y + (1 - u) * H * .6 + out * H * .7, 920, bh, lerp(.09, -.018, u) + out * .1, g => {
           let yy = -bh / 2 + 60; if (who) yy += text(g, `${who}：`, -380, yy, { ...o, alpha: ease(seg(t, T.write - .35, T.write - .05)) }) + 6;
           text(g, ses.card, -380, yy, { ...o, chars: k }); if (by) text(g, by, 380, bh / 2 - 60 - size * 1.4, { ...o, align: 'right', alpha: ease(seg(t, T.write + n * .055 + .2, T.write + n * .055 + .7)) });

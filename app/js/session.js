@@ -64,7 +64,7 @@ function unpack(a) {
   if (!Array.isArray(a) || a[0] !== 3) throw new Error('这个链接的版本不认识');
   const nf = FLOWERS.length - 1;
   let t = 0;
-  if (!Array.isArray(a[8]) || a[8].length > 400) throw new Error('链接内容不对');
+  if (!Array.isArray(a[8]) || a[8].length > 5000) throw new Error('链接内容不对');
   const ev = a[8].map(x => {
     const k = KINDS[int(x[0], 0, 4)]; t += int(x[1], 0, 1e6) * 100;
     if (k === 'look' || k === 'leave') return { t, k, f: int(x[2], 0, nf), d: int(x[3], 0, 1e6) * 100 };

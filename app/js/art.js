@@ -263,7 +263,7 @@ export const PAPER_SET = {
 };
 export const RIBBON_SET = { ivory: { cn: '象牙白', en: 'Ivory', c: '#efe5d2' }, rose: { cn: '玫瑰粉', en: 'Rose pink', c: '#cf858d' }, wine: { cn: '酒红', en: 'Wine red', c: '#7a1a2d' }, green: { cn: '墨绿', en: 'Bottle green', c: '#2f5142' } };
 for (const r of Object.values(RIBBON_SET)) r.tone = wrap.colour(r.c);
-const FLAT = {}, flat = id => (FLAT[id] ??= load(`wrap/${id}`).then(i => (FLAT[id] = i)).catch(() => { FLAT[id] = 0; }));
+const FLAT = {}, flat = id => (FLAT[id] ??= load(`wrap/${id}`).then(i => (FLAT[id] = i)).catch(() => { delete FLAT[id]; }));
 export const loadWraps = async (paper, ribbon) => { if (await wrap.load(PAPER_SET[paper].style)) return; await Promise.all([...(paper === 'bare' ? [] : [flat(`flat-${paper}-0`), flat(`flat-${paper}-1`)]), flat(`flat-${tieOf(paper, ribbon)}`)]); };
 /** 卷边那张纸自带白绳，别的纸用挑的那条丝带 */
 export const tieOf = (paper, ribbon) => (PAPER_SET[paper].style === 'curl' ? 'cord' : ribbon);

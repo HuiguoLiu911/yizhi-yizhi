@@ -104,6 +104,7 @@ fieldset:disabled .sw label:has(:checked) i{transform:none}
 .card textarea,.card input{display:block;width:100%;font:inherit;line-height:inherit;resize:none}
 .card input{text-align:right}
 #cardTo:empty{display:none}
+#card{max-height:max(3lh,calc(var(--vh,100vh) - var(--kb) - 16.5rem));overflow-y:auto;overscroll-behavior:contain} /* 写了很多行，卡片也不顶出屏幕 */
 #write .acts{margin-top:26px}
 
 /* 发送 */
@@ -132,7 +133,7 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
 
 /* 收花 */
 #cover{transition:opacity .4s}#cover.off{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .4s,visibility 0s .4s}
-#giftLead{font-size:30px;line-height:1.4;white-space:pre-line}
+#giftLead{font-size:30px;line-height:1.4;white-space:pre-line;word-break:normal;text-wrap:balance}
 #cover .soft{font-size:15px}#cover .btn{flex:0 0 auto;padding:0 36px}
 #giftEnd{animation:up .9s cubic-bezier(.2,.8,.2,1)}
 @keyframes up{from{opacity:0;transform:translateY(14px)}}
@@ -143,16 +144,16 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
 #talkName{font-size:15px}
 #giftHint{font-size:15px;margin-top:10px}
 #giftEnd .acts{margin-top:12px}
-#giftCard{margin:0 0 20px;animation:lay .7s cubic-bezier(.2,.8,.2,1)}#gcSay{white-space:pre-line;max-height:38vh;overflow:auto}#gcFrom{text-align:right}#gcTo:empty,#gcFrom:empty{display:none}
+#giftCard{margin:0 0 20px;animation:lay .7s cubic-bezier(.2,.8,.2,1)}#gcSay{white-space:pre-line;max-height:calc(var(--vh,100vh)*.44);overflow:auto;overscroll-behavior:contain}#giftCard.long #gcSay{font-size:.8em}#gcFrom{text-align:right}#gcTo:empty,#gcFrom:empty{display:none}
 @keyframes lay{from{opacity:0;transform:translate(24px,40px) rotate(2.4deg)}}
 #giftEnd:has(#giftCard:not([hidden]))::before,#write .foot::before,#cover .foot::before,#cover.foot::before{display:none}
 
-@media (max-width:999px){ /* 手机：三件事排成一行，地方让给影片 */
+@media not all and (min-width:1000px) and (min-height:560px) and (min-aspect-ratio:11/10){ /* 手机和竖着的平板：三件事排成一行，地方让给影片 */
   .list{display:grid;grid-template-columns:repeat(3,1fr)}.list:has(#copyRow[hidden]){grid-template-columns:1fr 1fr}.list li{min-width:0}.list li:last-child{grid-column:1/-1}
   .list button{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:64px;line-height:1.45;white-space:nowrap}.list button i{font-size:13px}
 }
 @media (max-height:740px) and (max-width:999px){#hes{max-height:104px;overflow:auto;overscroll-behavior:contain}}
-@media (min-width:1000px) and (min-height:560px){ /* 宽屏：字在左，花在右，花大得多 */
+@media (min-width:1000px) and (min-height:560px) and (min-aspect-ratio:11/10){ /* 宽屏：字在左，花在右，花大得多 */
   :root{--pad:0px}
   body{font-size:18px}.btn,.list button,summary{font-size:19px}.btn{min-height:58px;padding:0 34px}#talkName,#giftHint,.list i{font-size:16px}.credit{font-size:13px}#steps button{font-size:18px}#steps sup{font-size:12px}
   .acts .btn{flex:0 0 auto}
@@ -163,10 +164,18 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
   #band{height:74px;margin-top:22px}#cap .acts{margin-top:18px}#prev{margin-left:auto}#next{margin-left:-14px;margin-right:-12px}
   .sw i{height:68px}#ribbons i{height:34px}fieldset+fieldset{margin-top:24px}#wrap .acts{margin-top:30px}
   #tag p{font-size:17px}.card{font-size:31px;padding:26px 32px 18px}
+  #share{white-space:normal;text-wrap:balance;line-height:1.35;padding:8px 20px}
+  #write .foot,#giftEnd:has(#giftCard:not([hidden])){top:calc(5vh + 62px);bottom:2vh;translate:none;display:flex;flex-direction:column;justify-content:center} /* 平时照旧停在正中，写得多了先往下让，再把卡片收短，不压到上面那排字 */
+  :is(#write .foot,#giftEnd:has(#giftCard:not([hidden])))::after{content:"";flex:0 1000 calc(3vh + 62px)}
+  :is(#write,#gift) .card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}#card,#gcSay{flex:0 1 auto;min-height:1lh;max-height:none}#giftCard{margin-bottom:8px}:is(#write,#gift) .acts{flex:none}
 }
-@media (min-width:1700px) and (min-height:900px){.foot>*,#steps>*,.top>*{zoom:1.22}}
-@media (max-width:360px){:root{--pad:20px}.btn{padding:0 20px}.acts{column-gap:16px}}
-@media (max-height:700px) and (max-width:999px){
+@media (min-width:1000px) and (max-width:1199px) and (min-height:560px) and (min-aspect-ratio:11/10){#cap .acts{flex-wrap:nowrap;column-gap:16px}#cap .btn{padding:0 22px}}
+@media (min-width:1000px) and (min-height:560px) and (max-height:640px) and (min-aspect-ratio:11/10){ /* 矮的窗口：字收小一点 */
+  h2,.fill,#giftLead{font-size:32px}.fill input{font-size:42px}.btn{min-height:50px}#tag p{font-size:16px}.card{font-size:26px;padding:18px 28px 12px}#write .acts{margin-top:18px}
+}
+@media (min-width:1700px) and (min-height:900px) and (min-aspect-ratio:11/10){.foot>*,#steps>*,.top>*{zoom:1.22}}
+@media (max-width:360px){:root{--pad:20px}.btn{padding:0 20px}.acts{column-gap:16px}.list{grid-template-columns:auto auto auto}.list button i{font-size:12px}}
+@media (max-height:700px) and (max-width:999px),(max-height:559px){
   :root{--pad:22px}
   h2{font-size:26px}.fill{font-size:26px}.fill input{font-size:34px}.acts{margin-top:10px;min-height:48px}.btn{min-height:48px;padding:0 22px}
   .foot{bottom:calc(max(14px,var(--safe) + 8px) + var(--kb))}.credit{margin-top:8px}#door .lead{margin-top:8px;font-size:15px}
@@ -174,5 +183,6 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
   .card{font-size:23px;padding:14px 20px 10px}#giftLead{font-size:26px}#talkSay{font-size:29px}#talkSay.long{font-size:22px}.list button,summary{min-height:46px}
 }
 #turn{display:none}
+@media (pointer:fine) and (max-height:700px) and (max-width:999px),(pointer:fine) and (max-height:559px){#cap .acts{flex-wrap:nowrap;column-gap:8px}#cap .btn{padding:0 10px}.arrow{width:36px}}
 @media (orientation:landscape) and (max-height:480px) and (min-width:560px) and (pointer:coarse){#turn{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:var(--ground);font-size:20px}} /* 手机横着放不下：请人竖过来 */
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}

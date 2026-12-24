@@ -120,7 +120,7 @@ function drawStrip() {
   strip.width = w * dpr; strip.height = h * dpr; sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high'; const cw = w / FLOWERS.length, base = h - 9;
   FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals.complete && petals.naturalWidth) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
 }
-$('scrub').oninput = e => { wake(); poke(); const i = +e.target.value; if (i !== Math.round(target)) ping(i, .2); target = i; };
+$('scrub').oninput = e => { wake(); poke(); target = +e.target.value; };
 
 /* ---------- 四步：随时能回去 ---------- */
 const STEPS = ['shop', 'wrap', 'write', 'send'], tabs = [...document.querySelectorAll('#steps button')];

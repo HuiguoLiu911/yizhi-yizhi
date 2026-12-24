@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-v="">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#e6e1d6">
 <meta name="description" content="给一个人，一枝一枝挑一束花。挑花的过程会变成一段影片，送到 TA 手里。">
 <title>一枝一枝</title>
+<script>/* 刚更新过，手机里还是旧的那份：打开时对一下版本，不一样就重新取。正在挑花的时候不打扰 */
+(function(){var v=document.documentElement.dataset.v;if(!v)return;function look(){if(document.hidden||!/^(load|door)$/.test(document.body?document.body.dataset.view:'load'))return;fetch('v.txt?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():v}).then(function(n){n=n.trim();if(n!==v&&sessionStorage['yizhi-v']!==n){sessionStorage['yizhi-v']=n;location.reload()}}).catch(function(){})}look();document.addEventListener('visibilitychange',look)})()</script>
 <link rel="icon" href="img/icon.png">
 <meta property="og:title" content="有人一枝一枝给你挑了一束花">
 <meta property="og:description" content="掀开看看，这束花是怎么挑出来的。">

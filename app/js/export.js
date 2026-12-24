@@ -23,5 +23,5 @@ export async function exportMp4(film, audio, onProgress = () => {}, { w = 1080, 
     if (err) throw err; film.draw(c, i / fps); const f = new VideoFrame(cv, { timestamp: Math.round(i / fps * 1e6), duration: Math.round(1e6 / fps) }); enc.encode(f, { keyFrame: i % (fps * 2) === 0 }); f.close();
     while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2)); if (i % 6 === 0) { onProgress(i / total); await new Promise(r => setTimeout(r)); }
   }
-  await enc.flush(); enc.close(); if (err) throw err; mux.finalize(); onProgress(1); return new Blob([mux.target.buffer], { type: 'video/mp4' });
+  await enc.flush(); enc.close(); if (err) throw err; mux.finalize(); onProgress(1); return Object.assign(new Blob([mux.target.buffer], { type: 'video/mp4' }), { silent: !acfg });
 }

@@ -4,8 +4,9 @@
   --ox:0px;--sw:100vw;--kb:0px;--pad:26px;--safe:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--ground,#e6e1d6);color:var(--ink);overflow:hidden;overscroll-behavior:none}
-body{font:400 16px/1.6 var(--ui);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;font-synthesis:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:400 16px/1.6 var(--ui);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;font-synthesis:none}
 #stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+input,textarea,#msg{-webkit-user-select:text;user-select:text}
 button,input,textarea{font:inherit;color:inherit;border-radius:0}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;text-align:left}
 input,textarea{border:0;background:none;padding:0;outline:0;-webkit-appearance:none;appearance:none}
@@ -142,6 +143,10 @@ details[open] summary::after{transform:translateY(2px) rotate(225deg)}
 @keyframes lay{from{opacity:0;transform:translate(24px,40px) rotate(2.4deg)}}
 #giftEnd:has(#giftCard:not([hidden]))::before,#write .foot::before,#cover .foot::before,#cover.foot::before{display:none}
 
+@media (max-width:999px){ /* 手机：三件事排成一行，地方让给影片 */
+  .list{display:grid;grid-template-columns:repeat(3,1fr)}.list:has(#copyRow[hidden]){grid-template-columns:1fr 1fr}.list li{min-width:0}.list li:last-child{grid-column:1/-1}
+  .list button{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:64px;line-height:1.45;white-space:nowrap}.list button i{font-size:13px}
+}
 @media (max-height:740px) and (max-width:999px){#hes{max-height:104px;overflow:auto;overscroll-behavior:contain}}
 @media (min-width:1000px) and (min-height:560px){ /* 宽屏：字在左，花在右，花大得多 */
   :root{--pad:0px}

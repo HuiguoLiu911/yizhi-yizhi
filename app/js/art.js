@@ -70,6 +70,7 @@ export const moodAt = ts => { const h = new Date(ts).getHours(); return h >= 5 &
 const GR = new Map();
 function ground(w, h, moodId) {
   const key = `${w}|${h}|${moodId}`; if (GR.has(key)) return GR.get(key);
+  for (const [o, v] of GR) if (o.endsWith('|' + moodId) && v.width > w && Math.abs(v.width / v.height - w / h) < .004) { const s = mk(w, h), q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(v, 0, 0, w, h); GR.clear(); GR.set(key, s); return s; } // 画面降一档精细度时，缩小现成的，不重做
   const m = MOODS[moodId], cv = mk(w, h), c = cv.getContext('2d'), g = c.createRadialGradient(w * .22, h * .12, 0, w * .22, h * .12, Math.hypot(w, h));
   g.addColorStop(0, m.base[0]); g.addColorStop(.35, m.base[0]); g.addColorStop(1, m.base[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
   if (weave) { // 两张图都以中灰为“不变”，用强光叠上去：比中灰暗的压暗，亮的提亮

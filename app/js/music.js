@@ -54,7 +54,7 @@ function plan(sc) {
 /** 边放边弹：每一帧叫一次 pump(影片时间)，把后面一秒半的声音排上。按下就能响，不用等整段算完 */
 export function player(ctx, sc) {
   const out = ctx.createGain(), bus = makeBus(ctx, out), L = plan(sc); out.gain.value = 1.35; out.connect(ctx.destination); let i = 0;
-  return { pump(T) { const now = ctx.currentTime; for (; i < L.length && L[i][0] < T + 1.5; i++) if (L[i][0] > T - .08) L[i][1](ctx, bus, Math.max(now + .005, now + L[i][0] - T)); }, stop() { try { out.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => out.disconnect(), 500); } catch {} } };
+  return { ctx, pump(T) { const now = ctx.currentTime; for (; i < L.length && L[i][0] < T + 1.5; i++) if (L[i][0] > T - .08) L[i][1](ctx, bus, Math.max(now + .005, now + L[i][0] - T)); }, stop() { try { out.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => out.disconnect(), 500); } catch {} } };
 }
 /** 导出视频用：整段一次算好 */
 export async function renderScore(sc, rate = 48000) {

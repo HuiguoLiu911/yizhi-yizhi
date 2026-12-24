@@ -3,6 +3,7 @@ import * as S from './session.js';
 import * as art from './art.js';
 import { buildFilm, hesitations, defaultHidden } from './film.js';
 import * as music from './music.js';
+import { ac, bus, wake, alive as sounding } from './sound.js';
 import { exportMp4 } from './export.js';
 import { drawSheet } from './sheet.js';
 import { demoSession } from './demo.js';
@@ -16,19 +17,22 @@ let mode = 'row'; const setMode = m => { mode = document.body.dataset.mode = m; 
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname), LAST = FLOWERS.length - 1;
 
 /* ---------- 舞台：1080 宽的台面贴到任意屏幕上 ---------- */
+let sharp = 3, slow = 0; // 手机按屏幕真正的精细度画；画不动了再降
 let vw = 0, vh = 0, dpr = 1, k = 1, H = 1920, ox = 0, x0 = 0, x1 = W, MINI = { x: W - 176, y: 262, z: .26 };
 const wide = () => vw >= 1000 && vh >= 560;
 function layout() {
-  vw = innerWidth; vh = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+  vw = cv.clientWidth || innerWidth; vh = cv.clientHeight || innerHeight; dpr = Math.min(devicePixelRatio || 1, vw < 900 ? sharp : 2); // 量画布自己有多大。iPhone 弹键盘时 innerHeight 会变小，照它排，键盘一收花就被拉长
   const w = Math.round(vw * dpr), h = Math.round(vh * dpr); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const sw = Math.min(vw, vh * .62); k = sw / W; H = vh / k; ox = (vw - sw) / 2; x0 = -ox / k; x1 = (vw - ox) / k;
   MINI = wide() ? { x: (vw * .07 - ox) / k + 150, y: H - 190, z: .34 } : { x: W - 168, y: 262, z: .26 };
   css('--ox', `${wide() ? vw * .07 : ox}px`); css('--sw', `${wide() ? Math.min(vw >= 1700 && vh >= 900 ? 540 : 440, vw * .32) : sw}px`);
   const b = $('toBunch').style; b.left = `${ox + (MINI.x - 150) * k}px`; b.top = `${(MINI.y - 225) * k}px`; b.width = `${300 * k}px`; b.height = `${285 * k}px`;
 }
-addEventListener('resize', () => { layout(); if (cur() === 'gift') measure(); });
+const relay = () => { layout(); if (cur() === 'gift') measure(); };
+addEventListener('resize', relay); new ResizeObserver(() => { if (cv.clientWidth !== vw || cv.clientHeight !== vh) relay(); }).observe(cv);
+addEventListener('focusout', () => setTimeout(() => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) scrollTo(0, 0); kb(); }, 60)); // iPhone 收键盘以后页面有时停在半路
 visualViewport?.addEventListener('resize', kb); visualViewport?.addEventListener('scroll', kb);
-function kb() { const v = visualViewport, h = innerHeight - v.height - v.offsetTop; css('--kb', `${h > 90 && v.scale < 1.05 ? h : 0}px`); } // 键盘弹出来，字和输入框跟着往上让
+function kb() { const v = visualViewport, h = v ? cv.clientHeight - v.height - v.offsetTop : 0; css('--kb', `${h > 90 && v.scale < 1.05 && /INPUT|TEXTAREA/.test(document.activeElement?.tagName) ? h : 0}px`); } // 键盘弹出来，字和输入框跟着往上让
 const setStage = c => { c.setTransform(k * dpr, 0, 0, k * dpr, ox * dpr, 0); c.globalAlpha = 1; };
 const toStage = e => [(e.clientX - ox) / k, e.clientY / k];
 const sideX = () => (vw * .655 - ox) / k; // 宽屏时花放在哪里
@@ -36,8 +40,6 @@ const sideX = () => (vw * .655 - ox) / k; // 宽屏时花放在哪里
 const footTop = () => { const f = document.querySelector(cur() === 'shop' ? { row: '#cap', all: '#spread', bunch: '#note' }[mode] : `#${cur()} .foot:not([hidden])`); return f ? f.getBoundingClientRect().top / k : H; };
 
 /* ---------- 声音 ---------- */
-let ac = null, bus = null;
-function wake() { if (!ac) { try { ac = new AudioContext(); bus = music.makeBus(ac); music.readyKeys(ac); } catch { return; } } if (ac.state === 'suspended') ac.resume(); }
 const ping = (i, v = .5) => { if (ac) music.key(ac, bus, ac.currentTime + .01, music.tune(FLOWERS[i].note), v); };
 const crinkle = (d = .5, v = .06, at = 0) => { if (ac) music.rustle(ac, bus, ac.currentTime + .02 + at, d, v); };
 
@@ -193,7 +195,7 @@ addEventListener('keydown', e => {
 let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, giftQ = 0, mood = art.moodAt(Date.now()), pose = null, dt = 1 / 60, frameAt = 0;
 const to = (v, x, s) => lerp(v, x, 1 - Math.exp(-dt * s)); // 不管屏幕多少帧，走得一样快
 function frame(now) {
-  requestAnimationFrame(frame); tick(now); dt = Math.min(.05, (now - frameAt) / 1000 || 1 / 60); frameAt = now; const t = now / 1000, v = cur();
+  requestAnimationFrame(frame); tick(now); if (!playing) sounding(); if (sharp > 2 && vw < 900) { const d = now - frameAt; slow = d > 200 ? slow : lerp(slow, d, .04); if (slow > 42) { sharp = 2; slow = 0; layout(); } } dt = Math.min(.05, (now - frameAt) / 1000 || 1 / 60); frameAt = now; const t = now / 1000, v = cur();
   if (film && (v === 'send' || v === 'gift')) return playFilm(now); art.drawTable(cx, mood); if (v === 'load') return; setStage(cx);
   if (v === 'door') { doorQ = to(doorQ, 1, 2.2); const w = wide(), s = w ? Math.min(1.35, H / 1050) : Math.min(1.02, (footTop() - 150) / 760), x = w ? sideX() - 460 * s : 76 - 14 * s, y = w ? H / 2 - 330 * s : Math.max(96, (footTop() - 640 * s) * .42); art.drawLogo(cx, x, y + (1 - ease(doorQ)) * 60, s, { t, alpha: ease(doorQ) }); return art.drawLight(cx, H, t, mood, { x0, x1 }); }
   shopFrame(now, t, v);
@@ -243,8 +245,8 @@ function playFilm(now) {
   const step = Math.min(.1, (now - filmLast) / 1000); filmLast = now;
   if (playing && filmT > film.T.rew - .15 && !film.set()) { if (!film.hold) { film.hold = true; stopSound(); film.full(); } } // 手机太慢，包装那几秒还没算好：花束先停在这儿，好了再往下放
   else if (playing) { // 有声音时跟着声音的时钟走，没有就按真实时间走
-    if (film.hold) { film.hold = false; tune = ac ? music.player(ac, film.score, filmT) : null; }
-    if (tune && ac.state === 'running') { tune.t0 ??= ac.currentTime - filmT + .05; filmT = Math.max(filmT, ac.currentTime - tune.t0); tune.pump(filmT); } else filmT += step;
+    film.hold = false; if (ac && tune?.ctx !== ac) tune = music.player(ac, film.score); const on = sounding(); // 影片自己往前走；声音的时钟真的在走时才跟着它对齐
+    if (tune && on) { tune.t0 ??= ac.currentTime - filmT + .05; if (filmT - (ac.currentTime - tune.t0) > .25) tune.t0 = ac.currentTime - filmT; filmT = Math.max(filmT, ac.currentTime - tune.t0); tune.pump(filmT); } else filmT += step;
     if (cur() === 'gift' && filmT > film.T.tail + .8 && $('giftEnd').hidden) endGift();
     if (filmT >= film.dur) { playing = false; filmT = film.dur; }
   }
@@ -257,7 +259,6 @@ function playFilm(now) {
 }
 async function startFilm(s) { stopSound(); const f = buildFilm(s); await f.full(); film = f; filmT = 0; giftSel = null; tune = ac ? music.player(ac, f.score) : null; playing = true; filmLast = performance.now(); }
 function stopSound() { tune?.stop(); tune = null; }
-document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); }); // 切走就停，回来接着放
 
 /* ---------- 包花、写卡片 ---------- */
 function swatches(id, set, key, nameId) {
@@ -282,14 +283,21 @@ function hesList() {
 const canShare = !!navigator.share && matchMedia('(pointer:coarse)').matches; $('copyRow').hidden = !canShare;
 let link = '';
 const linkOf = async s => `${location.origin}${location.pathname}#${await S.encode(s)}`;
-async function preview() { const s = outgoing(); link = await linkOf(s); await startFilm(s); }
+async function preview() { const s = outgoing(); link = await linkOf(s); await startFilm(s); filmT = film.T.rew - .9; } // 送花的人看预览：开头静着的那一段略过，一进来就在动
 const said = new Map();
 function flash(b, text, ms = 2600) { const el = b.querySelector('i') ?? b; clearTimeout(said.get(b)?.t); const old = said.get(b)?.old ?? el.textContent; el.textContent = text; said.set(b, { old, t: ms ? setTimeout(() => { el.textContent = old; said.delete(b); }, ms) : 0 }); }
 async function copy(b) { try { await navigator.clipboard.writeText(link); flash(b, '复制好了'); $('msg').textContent = local ? '现在是本机预览，这个链接只有这台电脑能打开。' : ''; } catch { $('msg').textContent = '浏览器不让复制。长按下面这行自己选：' + link; } }
 $('copy').onclick = () => copy($('copy'));
 $('share').onclick = async () => { if (!canShare) return copy($('share')); try { await navigator.share({ title: ses.to ? `给${ses.to}的花` : '给你的花', text: '我一枝一枝给你挑了一束花。', url: link }); } catch (e) { if (e.name !== 'AbortError') copy($('copy')); } };
-$('mp4').onclick = async () => { const b = $('mp4'); b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.full(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); save(blob, `给${ses.to || 'TA'}的花.mp4`); flash(b, `存好了，${(blob.size / 1e6).toFixed(1)} MB`, 6000); } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
-$('sheet').onclick = async () => { const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => save(b, `花店单子-给${ses.to || 'TA'}.png`)); flash($('sheet'), '存好了，发给花店就行', 5000); };
+$('mp4').onclick = async () => { const b = $('mp4'); if (again(b)) return; b.disabled = true; stopSound(); playing = false; $('msg').textContent = ''; try { const s = outgoing(), f = buildFilm(s); await f.full(); flash(b, '正在配音乐', 0); const blob = await exportMp4(f, await music.renderScore(f.score), p => flash(b, `正在存，${Math.round(p * 100)}%`, 0)); await hand2(b, blob, `给${ses.to || 'TA'}的花.mp4`, `存好了，${(blob.size / 1e6).toFixed(1)} MB`); if (blob.silent) $('msg').textContent = '这台手机存下来的视频没有声音。想让 TA 听到，发链接。'; } catch (e) { console.error(e); flash(b, '没存成', 6000); $('msg').textContent = '这个浏览器存不了视频。换成新版 Chrome 或 Edge 再试，或者先发链接。'; } b.disabled = false; };
+$('sheet').onclick = async () => { if (again($('sheet'))) return; const s = outgoing(), c = await drawSheet(s, await linkOf(s)); c.toBlob(b => hand2($('sheet'), b, `花店单子-给${ses.to || 'TA'}.png`, '存好了，发给花店')); };
+/** 手机上交给系统的分享面板：能存进相册，也能直接发微信。做得太久、系统嫌不是刚点的，就请人再点一下 */
+const kept = new Map(), phone = matchMedia('(pointer:coarse)').matches;
+async function hand2(b, blob, name, done) {
+  const file = new File([blob], name, { type: blob.type }); if (!phone || !navigator.canShare?.({ files: [file] })) { save(blob, name); return flash(b, done, 6000); }
+  try { await navigator.share({ files: [file] }); kept.delete(b); flash(b, done, 6000); } catch (e) { if (e.name === 'AbortError' || e.name === 'NotAllowedError') { kept.set(b, [blob, name, done]); return flash(b, '再点一下保存', 0); } kept.delete(b); save(blob, name); flash(b, done, 6000); }
+}
+const again = b => { const k = kept.get(b); if (!k) return false; kept.delete(b); hand2(b, ...k); return true; };
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
 /* ---------- 收花的人：花上盖着一张雪梨纸 ---------- */

@@ -45,13 +45,13 @@ export class Wrapping {
   setStyle(style) { this.style = style; this.rev++; this.hot = 1; }
   /* ---- 一步一步演 ---- */
   goal(k, b, d = .8) { const g = this.g[k]; if (g.b === b) return; g.a = g.x; g.b = b; g.t = 0; g.d = d; this.hot = 1; if (b && k !== 'B' && k !== 'S') this.on(k); }
-  kick(k, v) { const g = this.g[k]; g.v[0] += v * .3; g.v[1] += v * .7; g.v[2] += v * 1.2; this.hot = 1; }
+  kick(k, v) { const g = this.g[k], h = this.sig >= 0 ? [0, .10, .42] : [.3, .7, 1.2]; for (let i = 0; i < 3; i++) g.v[i] += v * h[i]; this.hot = 1; } // 丝带系着，纸只颤一颤，张不开
   /** 丝带被轻轻弹一下 */
   flick() { if (!this.bow || corded(this.style)) return; for (const [k, x] of [['a', -.05], ['b', .06], ['l', -.02], ['r', .02]]) { const s = this.bow[k]; for (let i = 0; i < s.p.length / 3; i++) if (s.im[i]) { const u = i / (s.p.length / 3); s.q[i * 3] -= x * u; s.q[i * 3 + 2] -= .05 * u; } } this.still = 0; this.hot = 1; }
   /** 从头来：纸还没进来 */
   start() { for (const k in this.g) Object.assign(this.g[k], { x: 0, a: 0, b: 0, t: 1, s: [0, 0, 0], v: [0, 0, 0] }); this.slide = 0; this.tau = 0; this.sig = -1; this.bow = null; this.hot = 1; this.done = false; this.tail = [...TL]; this.loops = [1, 1]; this.off = 0; this.idle = 0; this.wait = 3.4; this.rev++; return this; }
   /** 拆开收走 */
-  undo() { if (this.slide <= 0 && this.sig < 0) return; this.off = Math.max(this.off, DT); this.grab = this.pull = null; this.hot = 1; for (const k of 'LRK') this.goal(k, 0, .42); }
+  undo() { if (this.slide <= 0 && this.sig < 0) return; this.off = Math.max(this.off, DT); this.grab = this.pull = null; this.hot = 1; } // 先松丝带，再开纸
   /** 不等手了，自己包完 */
   hurry() { this.wait = 0; this.idle = 9; this.hot = 1; }
   get busy() { return this.tau >= 0 && !this.done; }
@@ -60,8 +60,8 @@ export class Wrapping {
   /** 直接是包好的样子 */
   finish() { for (const k in this.g) Object.assign(this.g[k], { x: 1, a: 1, b: 1, t: 1, s: [1, 1, 1], v: [0, 0, 0] }); this.slide = 1; this.tau = LONG; this.sig = 9; this.still = 1; this.off = 0; this.done = true; this.bow = tied(this.style); this.tail = [...TL]; this.loops = [1, 1]; const R = rest(this.style); if (R) this.unpack(R, 0); this.rev++; this.hot = 1; return this; }
   get folded() { return this.style === 'bare' ? 0 : clamp((this.g.L.s[1] + this.g.R.s[1]) / 2); }
-  /** 花茎收进纸里多少：[扎口上面的, 扎口下面的] */
-  get tucked() { return corded(this.style) ? curl.tucked(this.g) : [this.folded, this.folded]; }
+  /** 叶子和花茎收进纸里多少：[扎口上面靠左的, 靠右的, 扎口下面的]。哪边的纸盖上了，哪边才收 */
+  get tucked() { const { L, R, K } = this.g, h = v => ease((v - .45) / .42); if (corded(this.style)) { const [a, b] = curl.tucked(this.g), m = (a + b) / 2; return this.off ? [m, m, m] : [a, a, b]; } if (this.style !== 'layer') { const f = h(this.folded); return [f, f, f]; } const l = h(L.s[1]), r = h(R.s[1]), k = h(K.s[1]), m = (l + r + k) / 3; return this.off ? [m, m, m] : [l, r, k]; }
   /** 自己演：第几秒该做什么 */
   cue(t) { if (this.style === 'bare') { this.slide = 1; for (const k in this.g) this.g[k].x = this.g[k].b = 1; return; } this.slide = out(seg(t, 0, .62)); if (t >= .5) this.goal('L', 1, .85); if (t >= .98) this.goal('R', 1, .85); if (t >= 1.5) this.goal('K', 1, .72); }
   tie() { if (this.sig < 0) { this.on('tie'); this.sig = 0; this.still = this.rest = 0; this.bow = tied(this.style); const b = this.bow; if (b.c) { for (const k of loose(b)) { const s = b[k], x = curl.PULL[k][0] < 0 ? -1 : 1; for (let i = 2; i < s.n; i++) { const q = i * 3, t = i / (s.n - 1); s.p[q] = s.q[q] = x * (.1 + t * .5); s.p[q + 1] = s.q[q + 1] = t * .05; s.p[q + 2] = s.q[q + 2] = TOP + .1 + t * .3; } s.feed(.08); } return; } for (const [k, sx] of [['a', -1], ['b', 1]]) { const s = b[k]; for (let i = 0; i < s.n; i++) for (let j = 0; j < C; j++) { const q = (i * C + j) * 3, e = j / (C - 1) - .5, t = i / (s.n - 1); if (i < 2) continue; s.p[q] = s.q[q] = sx * (.1 + t * .5); s.p[q + 1] = s.q[q + 1] = e * .3 + t * .05; s.p[q + 2] = s.q[q + 2] = TOP + .1 + t * .3; } s.feed(.08); } for (const k of ['l', 'r']) { const s = b[k], c = k === 'l' ? -.3 : .3; for (let i = 2; i < s.n - 2; i++) for (let j = 0; j < C; j++) { const q = (i * C + j) * 3; s.p[q] = s.q[q] = c * .35 + s.p[q] * .06; s.p[q + 1] = s.q[q + 1] = s.p[q + 1] * .3; s.p[q + 2] = s.q[q + 2] = lerp(TOP, s.p[q + 2], .3); } s.feed(.10); } } }
@@ -89,7 +89,7 @@ export class Wrapping {
     this.acc = Math.min(this.acc + dt, .05); let n = 0; while (this.acc >= DT) { this.acc -= DT; this.tick(move); n++; } if (n) this.rev++; return true;
   }
   tick(move = [0, 0]) {
-    let heat = 0; if (this.off > 0) { this.off += DT; heat = 1; this.slide = Math.min(this.slide, 1 - ease(seg(this.off, .34, .72))); if (this.off > .72) { this.off = 0; this.slide = 0; this.sig = this.tau = -1; this.bow = null; this.done = false; this.on('gone'); return; } }
+    let heat = 0; if (this.off > 0) { this.off += DT; heat = 1; if (this.sig < 0 || this.off > .13) for (const k of 'LRK') this.goal(k, 0, .42); this.slide = Math.min(this.slide, 1 - ease(seg(this.off, .40, .80))); if (this.off > .80) { this.off = 0; this.slide = 0; this.sig = this.tau = -1; this.bow = null; this.done = false; this.on('gone'); return; } }
     else if (this.tau >= 0 && !this.done) { const t = this.tau += DT; heat = 1; if (this.byHand) this.lead(t); else { this.cue(t); if (t >= (this.style === 'bare' ? .1 : TIE)) this.tie(); if (t >= LONG) this.done = true; } }
     const g = this.g; if (this.style !== 'bare') {
       g.B.b = g.B.x = .12 + .88 * (g.L.s[1] + g.R.s[1]) / 2; g.S.b = g.S.x = .1 + .9 * g.K.s[1];
@@ -101,7 +101,7 @@ export class Wrapping {
       const b = this.bow, F = FIELD[this.style]; this.sig += DT; const H = this.sig < 1.3 ? this.pulls(this.sig) : {}, soft = ease(seg(this.sig, .95, 1.9));
       for (const k of LOOSE.cord) { const s = b[k], tug = this.grab?.s === s; s.step(DT, F, { move, grab: tug ? this.grab : H[k] || null, g: this.sig < 1.2 ? 26 : 42, drag: this.sig < 1.2 ? 3.2 : 2.2 + this.still * 5, hold: tug ? 0 : s.rest * soft }); if (this.rest > 0) s.calm(1 - this.rest * this.rest); heat = Math.max(heat, s.heat / DT * .35); }
       if (this.sig < 2.6) heat = 1; this.still = this.grab || Math.abs(move[0]) + Math.abs(move[1]) > .5 ? 0 : Math.min(1, this.still + DT * .5); this.rest = this.still >= 1 && this.sig > 3.1 ? Math.min(1, (this.rest || 0) + DT * .9) : 0; // 没人碰了：绳子里的摩擦让它慢慢定住，不会一直抖
-    } else if (this.sig >= 0) { const b = this.bow, F = FIELD[this.style]; this.sig += DT; const H = this.sig < 1.3 ? this.hands(this.sig) : [null, null]; let k = 0; for (const id of ['a', 'b', 'l', 'r']) { const s = b[id], hand = id === 'a' ? H[0] : id === 'b' ? H[1] : null; s.step(DT, F, { move, grab: this.grab?.s === s ? this.grab : hand, g: this.sig < 1.2 ? 26 : 42, drag: this.sig < 1.2 ? 3.2 : 2.2 + this.still * 5, hold: s.loop && this.sig < 1.5 ? .22 * (1 - ease(seg(this.sig, 1.05, 1.5))) : 0 }); heat = Math.max(heat, s.heat / DT * .35); k++; } if (this.sig < 2.6) heat = 1; this.still = this.grab || Math.abs(move[0]) + Math.abs(move[1]) > .5 ? 0 : Math.min(1, this.still + DT * .5); }
+    } else if (this.sig >= 0) { const b = this.bow, F = FIELD[this.style]; this.sig += DT; const H = this.sig < 1.3 ? this.hands(this.sig) : [null, null]; let k = 0; for (const id of ['a', 'b', 'l', 'r']) { const s = b[id], hand = id === 'a' ? H[0] : id === 'b' ? H[1] : null; s.step(DT, F, { move, grab: this.grab?.s === s ? this.grab : hand, g: this.sig < 1.2 ? 26 : 42, drag: this.sig < 1.2 ? 3.2 : 2.2 + this.still * 5, hold: s.loop ? Math.max(this.sig < 1.5 ? .22 * (1 - ease(seg(this.sig, 1.05, 1.5))) : 0, .018) : this.grab?.s === s ? 0 : s.rest * ease(seg(this.sig, .95, 1.9)) }); if (this.rest > 0) s.calm(1 - this.rest * this.rest); heat = Math.max(heat, s.heat / DT * .35); k++; } if (this.sig < 2.6) heat = 1; this.still = this.grab || Math.abs(move[0]) + Math.abs(move[1]) > .5 ? 0 : Math.min(1, this.still + DT * .5); this.rest = this.still >= 1 && this.sig > 3.1 ? Math.min(1, (this.rest || 0) + DT * .9) : 0; }
     this.hot = heat > .06 ? 1 : this.hot - DT * 2.5; if (this.hot <= 0) this.near = [0, 0];
   }
   /* ---- 手 ----（坐标：离扎口多远，右、上为正，1 = 100 像素） */
@@ -122,10 +122,10 @@ export class Wrapping {
     const g = engine(); if (!g || !READY[this.style]) return null; const st = this.style === 'bare' ? null : g.style(this.style);
     if (g.own !== this || g.ownRev !== this.rev) { g.own = this; g.ownRev = this.rev; // 变了才重算
       if (st) { this.set = {}; if (corded(this.style)) curl.wrapUp(g, st, this.g, this.set); else for (const s of st.list) {
-        const [a, b, c] = this.g[groupOf(s)].s, k = 1 / s.n; if (s.at?.[0] !== a || s.at[1] !== b || s.at[2] !== c) { s.at = [a, b, c]; g.bend(st, s, i => { const t = i * k; return a * (1 - t) * (1 - 2 * t) + b * 4 * t * (1 - t) + c * t * (2 * t - 1); }, clamp(1 - b)); } this.set[s.name] = clamp(1.4 - 5 * Math.max(1 - a, 1 - b, (1 - c) * .6)); // 折到位以后的那几下晃动不算，不然明暗会跟着闪
+        const [a, b, c] = this.g[groupOf(s)].s, k = 1 / s.n; if (s.at?.[0] !== a || s.at[1] !== b || s.at[2] !== c) { s.at = [a, b, c]; if (s.rolls.length) s.roll = s.flap ? ease(clamp((b * .5 + c * .5 - .30) / .70)) : .25 + .75 * clamp(b); g.bend(st, s, i => { const t = i * k; return a * (1 - t) * (1 - 2 * t) + b * 4 * t * (1 - t) + c * t * (2 * t - 1); }, clamp(1 - b)); } this.set[s.name] = clamp(1.4 - 5 * Math.max(1 - a, 1 - b, (1 - c) * .6)); // 折到位以后的那几下晃动不算，不然明暗会跟着闪
         } }
       this.R = !this.bow || this.sig < 0 ? [] : this.bow.c ? curl.PILE.filter(k => !(k[0] === 'w' && this.sig < (+k[1] || 0) * .07)).map(k => curl.strand(g, 'cord' + k, this.bow[k])) : ['w', 'a', 'b', 'l', 'r', 'k'].map(k => g.ribbon(k, this.bow[k])); this.o = { shadow: true, white: corded(this.style) }; }
-    return g.draw(pass, Object.assign(this.o, { w, h, z, ox, oy: oy + (1 - this.slide) * (corded(this.style) ? 460 : 1250) * z, ry: oy, st, ws: WS, mat: paper, ribCol: ribbon, ribs: this.R, atlas: g.light?.[this.style], cells: CELLS?.[this.style], set: this.set, fine: this.take || this.hot <= 0, fade: ease(this.slide * 1.5), tieFade: clamp(this.sig * 9) * (this.off ? 1 - seg(this.off, 0, .3) : 1) }));
+    return g.draw(pass, Object.assign(this.o, { w, h, z, ox, oy: oy + (1 - this.slide) * (corded(this.style) ? 460 : 1250) * z, ry: oy, st, ws: WS, mat: paper, ribCol: ribbon, ribs: this.R, atlas: g.light?.[this.style], cells: CELLS?.[this.style], set: this.set, fine: this.take || this.hot <= 0, fade: ease(this.slide * 1.5), tieFade: clamp(this.sig * 9) * (this.off ? 1 - ease(seg(this.off, 0, .2)) : 1) }));
   }
 }
 

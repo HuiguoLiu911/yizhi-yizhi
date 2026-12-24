@@ -88,11 +88,12 @@ legend{padding:0;color:var(--soft)}legend b{font-weight:400;color:var(--ink);mar
 .sw{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin-top:8px}
 .sw label{position:relative;cursor:pointer;padding-bottom:9px}
 .sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.sw i{display:block;height:56px;background-size:cover;box-shadow:1px 2px 3px #2e263440,3px 7px 14px #2e26342e;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.sw i{display:block;height:56px;background-size:cover;background-position:50% 50%;box-shadow:1px 2px 3px #2e263440,3px 7px 14px #2e26342e;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 #ribbons i{height:28px;background-position:center;background-size:100% auto}
 .sw label::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s}
 .sw label:has(:checked)::after{transform:none}
 .sw label:has(:checked) i{transform:translateY(-3px)}
+.sw [value=bare]+i{background-position:50% 9%}
 fieldset .sw{transition:opacity .3s}
 fieldset:disabled .sw{opacity:.3;pointer-events:none} /* 卷边白纸自带绳子，丝带用不上 */
 fieldset:disabled .sw label:has(:checked)::after{transform:scaleX(0)}

@@ -298,10 +298,19 @@ let rope = null; // 还没包的时候，用麻绳扎着
 function twine(g, a = 1) { if (rope) { g.save(); g.globalAlpha *= a; g.drawImage(rope, -62, -44, 124, 104); g.restore(); } }
 
 let layer = null, sil = null, sil2 = null; const M = 220, WL = W + M * 2, UP = 1010, LOW = 680; // 花束单独一层，比舞台宽一圈，伸出去的叶子不会被切
+let last = null, iced = 0; const wid = wr => (wr ? `${wr.id}|${wr.style}` : '');
+/** 切出去再回来、内存紧张时，手机会把显卡里的东西收走，重新备要一会儿：这一会儿先摆着上一次画好的花束，花和纸都不会闪没了 */
+function hold(c, P, pl, wr, stems, held, alpha, cast) {
+  const now = performance.now(), out = (!pl && bloom.again()) || (wr && !wrap.ready(wr.style) && !wrap.never()); if (!out || !last || held || last.n !== stems.length || last.id !== wid(wr) || stems.some(s => (s.p ?? 1) < 1)) { iced = 0; return false; }
+  iced ||= now; if (now - iced > 4000) return false; const { w, h, z, ox, oy, lw, lh } = last, S = P.z / z, X = P.x - ox * S, Y = P.y - oy * S, e = 24 * 5 * P.z; c.save(); c.globalAlpha *= alpha; c.imageSmoothingQuality = 'high';
+  if (cast > 0) for (const [cv, a, n, f] of [[sil2, .36, [26, 34], [78, 104]], [sil, .40, [9, 13], [34, 48]]]) { c.save(); c.globalAlpha *= a * cast; c.translate(P.x, P.y); c.transform(1, 0, (n[0] - f[0]) / 760, 1 + (n[1] - f[1]) / 760, n[0] * P.z, n[1] * P.z); c.drawImage(cv, 0, 0, lw + 48, lh + 48, X - P.x - e, Y - P.y - e, w * S + e * 2, h * S + e * 2); c.restore(); }
+  c.drawImage(layer, 0, 0, w, h, X, Y, w * S, h * S); c.restore(); return true;
+}
 /** 整束花（含纸和丝带）。P {x,y,z} 是扎口在台面上的位置和大小；wr 是包装现在的样子；q 是屏幕像素和舞台像素的比 */
 export function drawBouquet(c, P, stems, { t = 0, sway = 0, wr = null, paper = 'milk', band = 'wine', tone = PAPER_SET[paper].tone, rib = RIBBON_SET[band].tone, alpha = 1, lift = null, q = 1, cast = 1, big = false, view = null, held = null } = {}) {
   if (wr && wr.slide <= 0 && wr.sig < 0) wr = null; if ((!stems.length && !wr && !held) || alpha <= 0) return false;
-  const fold = wr ? clamp(wr.folded) * snug(paper) : 0, pl = plan(P, stems, held, { t, sway, lift, wrap: fold, paper }), T = UP + (wr && wr.slide < 1 ? LOW + 1150 : LOW), z = pl ? Math.min(P.z * q, 1.5) : clamp(P.z, .3, 1.15) * Math.min(1, q), S = P.z / z; // 按最后显示的大小来画，小的时候省力气
+  const fold = wr ? clamp(wr.folded) * snug(paper) : 0, pl = plan(P, stems, held, { t, sway, lift, wrap: fold, paper }); if (hold(c, P, pl, wr, stems, held, alpha, cast)) return !!pl;
+  const T = UP + (wr && wr.slide < 1 ? LOW + 1150 : LOW), z = pl ? Math.min(P.z * q, 1.5) : clamp(P.z, .3, 1.15) * Math.min(1, q), S = P.z / z; // 按最后显示的大小来画，小的时候省力气
   let a0 = 0, b0 = 0, w = Math.round(WL * z), h = Math.round(T * z); if (view) { const m = 120 * z, X = P.x - WL / 2 * P.z, Y = P.y - UP * P.z; a0 = Math.max(0, Math.floor((view[0] - X) / S - m)); b0 = Math.max(0, Math.floor((view[1] - Y) / S - m)); w = Math.min(w, Math.ceil((view[2] - X) / S + m)) - a0; h = Math.min(h, Math.ceil((view[3] - Y) / S + m)) - b0; if (w < 2 || h < 2) return !!pl; } // 屏幕外面的不画
   layer = grow(layer, w, h);
   const g = layer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w + 2, h + 2); g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
@@ -325,7 +334,7 @@ export function drawBouquet(c, P, stems, { t = 0, sway = 0, wr = null, paper = '
   }
   c.imageSmoothingQuality = 'high'; c.drawImage(layer, 0, 0, w, h, X, Y, DW, DH); top?.(c, X, Y, S); if (tie > 0 && land > 0) { c.save(); c.translate(P.x, P.y); c.scale(P.z, P.z); twine(c, tie * land); c.restore(); }
   for (const { s, b, a } of air) drawLying(c, s.f, b.x, b.y, b.rot, { r: b.r, len: b.len, m: b.m, flip: b.flip, alpha: a, up: .25 + Math.sin(b.e * Math.PI) * .6, big: b.e < .7 });
-  c.restore(); return !!pl;
+  c.restore(); last = cast > 0 ? { w, h, z, ox: o.ox, oy: o.oy, lw: Math.round(w / z / 5), lh: Math.round(h / z / 5), n: stems.length, id: wid(wr) } : null; return !!pl;
 }
 
 /* ---------- 台面上的一排花，和铺开的一整桌 ---------- */

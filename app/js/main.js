@@ -45,7 +45,7 @@ const crinkle = (d = .5, v = .06, at = 0) => { if (ac) music.rustle(ac, bus, ac.
 
 /* ---------- 挑花：状态和记录 ---------- */
 let ses = S.newSession(), stems = [], nextId = 1, pos = 0, target = 0, vel = 0, grid = 0, cam = 0, enter = 0;
-let clock = 0, lastTick = 0, lastTouch = 0, lookAt = -1, lookFrom = 0, held = null, drag = null, sel = null, lift = null, strum = false, wheel = 0, askAt = 0;
+let clock = 0, lastTick = 0, lastTouch = 0, lookAt = -1, lookFrom = 0, held = null, drag = null, sel = null, lift = null, strum = false, wheel = 0, wheelAt = 0, stepAt = 0, askAt = 0;
 const poke = () => (lastTouch = performance.now());
 function tick(now) { const d = now - lastTick; lastTick = now; if (d < 1000 && now - lastTouch < 60000 && cur() === 'shop') clock += d; }
 const rec = o => { ses.ev.push({ t: Math.round(clock), ...o }); keep(); };
@@ -220,7 +220,10 @@ function touchWrap(e, x, y) { const [bx, by] = inBunch(x, y); if (Math.abs(bx) >
 function moveWrap(x, y) { const [bx, by] = inBunch(x, y); if (wr.grab || wr.pull) wr.drag(bx / 100, by / 100); else hand = { x: bx, y: by, r: 74 }; }
 let back = null; // 拎起来又放下的那枝，自己躺回原处
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { if (e.pointerId === ptr) { ptr = null; release(e); } });
-cv.addEventListener('wheel', e => { if (cur() !== 'shop' || mode !== 'row') return; e.preventDefault(); poke(); wheel += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (Math.abs(wheel) > 60) { step(Math.sign(wheel)); wheel = 0; } }, { passive: false });
+document.addEventListener('wheel', e => { // 鼠标停在字上也能滚；按着 Ctrl 是放大网页，不管；触控板松手后还会滑一阵，隔一会儿才翻下一枝
+  if (e.ctrlKey || cur() !== 'shop' || mode !== 'row') return; e.preventDefault(); poke(); const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = performance.now(); if (now - wheelAt > 250) wheel = 0; wheelAt = now;
+  if (Math.abs(d) < 60 && !e.deltaMode && now - stepAt < 280) { wheel = 0; return; } wheel += e.deltaMode ? d * 34 : d; if (Math.abs(wheel) > 60) { step(Math.sign(wheel)); wheel = 0; stepAt = now; }
+}, { passive: false });
 const step = d => { poke(); target = clamp(Math.round(target) + d, 0, LAST); };
 $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
 $('take').onclick = () => { if (full() || mode !== 'row') return; wake(); poke(); const i = clamp(Math.round(target), 0, LAST); if (hop) { pos = i; hop = null; } ping(i, .28); put(i, spot(i), art.rowPose(i, pos, rowTop(), rowBottom())); };

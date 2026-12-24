@@ -18,7 +18,7 @@ const image = u => pull(new URL(`../img/wrap/${u}.webp`, import.meta.url).href);
 let CELLS = null;
 export function engine() { if (gl || dead) return gl; try { gl = new WrapGL(); gl.cv.addEventListener('webglcontextlost', () => { const had = Object.keys(FILE); gl = null; lost = Date.now() - lostAt < 6e4 ? lost + 1 : 1; lostAt = Date.now(); dead = lost > 3; for (const k of had) { delete FILE[k]; delete READY[k]; } if (!dead) setTimeout(() => had.forEach(k => load(k).catch(() => {})), 300); }); /* 手机切到后台，显卡可能把东西收走：回来重新备一份 */ } catch (e) { console.warn('没有 WebGL2，用备用的图', e.message); dead = true; } return gl; }
 /** 这种包法现在能不能画；不能的话，是一直不能还是还在备 */
-export const ready = style => !!(gl && READY[style]), never = () => dead;
+export const ready = style => !!(gl && READY[style] && !gl.gl.isContextLost()), never = () => dead;
 /** 备好一种包法要用的东西 */
 export const load = style => (FILE[style] ??= (async () => {
   const g = engine(); if (!g) return false; await g.compiled(); const jobs = [image('fold').then(i => (g.fold ??= g.tex(i, true)))]; g.light ??= {};

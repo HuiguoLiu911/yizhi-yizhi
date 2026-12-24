@@ -69,7 +69,9 @@ class Bloom {
 }
 let B = null, dead = false, lost = 0, going = null;
 export const never = () => dead;
-export const ready = () => !!B?.p;
+export const ready = () => !!B?.p && !B.gl.isContextLost();
+/** 本来好好的，显卡刚被手机收走，正在重新备 */
+export const again = () => !dead && (lost > 0 || !!B?.gl.isContextLost());
 export function start() { if (dead) return Promise.resolve(false); return (going ??= (async () => { try { const b = B ?? new Bloom(); B = b; b.cv.addEventListener('webglcontextlost', () => { if (B === b) { B = null; going = null; if (++lost > 4) dead = true; } }, { once: true }); await b.compiled(); return true; } catch (e) { if (B?.gl.isContextLost()) { B = null; going = null; if (++lost > 4) dead = true; return false; } console.warn('花用老办法画：', e.message); dead = true; B = null; return false; } })()); } // 手机把显卡的东西收走了：下一次要画的时候再开一次
 /** 贴图在不在；不在就交上来 */
 export const has = key => !!B?.tex.has(key);

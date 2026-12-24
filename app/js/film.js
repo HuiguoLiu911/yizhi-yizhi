@@ -4,7 +4,7 @@ import { FLOWERS } from './flowers.js';
 import { stats, humanDuration, humanMoment } from './session.js';
 import * as art from './art.js';
 import { Take, LONG, TIE } from './wrap.js';
-import { drift, nature } from './flex.js';
+import { drift, nature, tip } from './flex.js';
 const { W, FONT, SOFT, clamp, lerp, ease, easeOut, easeInOut, seg, text } = art;
 
 /** 从记录里挑出值得给对方看的“犹豫”。返回全部候选，送花人可以关掉其中任何一条 */
@@ -27,7 +27,7 @@ export const defaultHidden = ses => { const all = hesitations(ses), keep = new S
 
 const track = (list, t, v0) => { let v = v0; for (const m of list) { if (t >= m.t1) v = m.b; else if (t > m.t0) return lerp(m.a, m.b, easeInOut(seg(t, m.t0, m.t1))); else break; } return v; };
 /** 像展签一样列出这束花用了什么 */
-export const wrapText = ses => { const p = art.PAPER_SET[ses.paper], r = `${art.RIBBON_SET[ses.ribbon].cn}真丝带`; return p.style === 'bare' ? `没有包纸，只扎一根${r}` : p.style === 'roll' ? `一整张${p.mat}斜着卷，${r}` : `${p.cn}${p.mat}，雪梨纸衬里，${r}`; };
+export const wrapText = ses => { const p = art.PAPER_SET[ses.paper], r = `${art.RIBBON_SET[ses.ribbon].cn}真丝带`; return p.style === 'bare' ? `没有包纸，只扎一根${r}` : p.style === 'curl' ? `一整张${p.cn}${p.mat}，边往外卷，白色细棉绳` : p.style === 'roll' ? `一整张${p.mat}斜着卷，${r}` : `${p.cn}${p.mat}，雪梨纸衬里，${r}`; };
 const materials = (ses, stems) => `${[...new Set(stems.map(s => FLOWERS[s.f].cn))].join('，')}。${wrapText(ses)}。`;
 
 const SP = 1.12; // 影片里包得比手快一点
@@ -61,7 +61,7 @@ export function buildFilm(ses) {
     else notes.push({ t: a.t0 + .7, m: FLOWERS[a.f].note, v: .26 });
     t = a.t1;
   }
-  const style = art.PAPER_SET[ses.paper].style, bare = style === 'bare', snug = art.snug(ses.paper), take = Take.of(style);
+  const style = art.PAPER_SET[ses.paper].style, bare = style === 'bare', snug = art.snug(ses.paper), take = Take.of(style), P0 = ses.paper;
   toBunch(); T.wrap = t + .75; T.ribbon = T.wrap + (bare ? .1 : TIE) / SP; T.hero = T.ribbon + 1.9;
   const tune = notes.map(n => n.m).slice(0, 24); // 挑花的顺序就是旋律：开场倒着弹一遍，扎好以后再正着弹一遍
   tune.slice().reverse().forEach((m, i, l) => notes.push({ t: T.rew + .5 + i * 1.05 / l.length, m, v: .2 + .1 * Math.sin(i), p: Math.sin(i * 2) * .5 }));
@@ -74,11 +74,11 @@ export function buildFilm(ses) {
   /* ---- 文字 ---- */
   const when = humanMoment(ses.at), who = ses.to.trim(), by = ses.from.trim(), head = `${by || '有人'}给${who || '你'}挑了一束花。`, title = who ? `《给${who}》` : '《无题》';
   const stay = `挑了 ${humanDuration(ses.dur)}，留下 ${N} 枝${st.returned + st.left ? `，放回去 ${st.returned + st.left} 枝` : ''}。`, mat = materials(ses, st.stems), sign = `${by ? by + '，' : ''}${when.day}，${when.time}`;
-  const all = st.stems.map(s => ({ s: s.s, f: s.f, a: s.a, R: art.toR(s.r), m: s.m }));
+  const all = art.settle(st.stems.map(s => ({ s: s.s, f: s.f, a: s.a, R: art.toR(s.r), m: s.m }))), spot = a => ({ s: a.s, f: a.f, a: a.st.a, R: art.toR(a.st.r), o: all.find(s => s.s === a.s)?.o }); // spot：这一枝最后站在哪
 
   /* ---- 花怎么晃：落进来时自己颤一下，把旁边的挤开；纸折过来时往中间一拢 ---- */
-  const lands = acts.filter(a => a.k === 'put').map(a => ({ t: a.take + a.fly * .97, s: a.s, f: a.f, at: art.placed({ f: a.f, a: a.st.a, R: art.toR(a.st.r) }) })), shake = new Map();
-  for (const a of acts) { if (!a.st) continue; const s = { s: a.s, f: a.f, a: a.st.a, R: art.toR(a.st.r) }, [x, y] = art.placed(s), k = nature(s), born = a.take + a.fly, hits = [], R = Math.hypot(x, y) || 1;
+  const lands = acts.filter(a => a.k === 'put').map(a => ({ t: a.take + a.fly * .97, s: a.s, f: a.f, at: art.placed(spot(a), 0, P0) })), shake = new Map();
+  for (const a of acts) { if (!a.st) continue; const s = spot(a), [x, y] = art.placed(s), k = nature(s), born = a.take + a.fly, hits = [], R = Math.hypot(x, y) || 1;
     if (a.k === 'put') hits.push({ t: born, x: -x / R * 60 + (a.s % 2 ? 1 : -1) * 90, y: -y / R * 120 });
     for (const l of lands) { if (l.s === a.s || l.t < born) continue; const X = x - l.at[0], Y = y - l.at[1], d = Math.hypot(X, Y) || 1, r = (FLOWERS[l.f].size + FLOWERS[a.f].size) * 1.15; if (d < r) { const q = (1 - d / r) * 480 / k.m; hits.push({ t: l.t, x: X / d * q, y: Y / d * q }); } }
     if (snug && a.k === 'put') { const w = art.clamp(Math.abs(x) / 260), left = x < 0; hits.push({ t: T.wrap + (left ? .86 : 1.34) / SP, x: (left ? 1 : -1) * w * 210, y: w * 40 }, { t: T.wrap + (left ? 1.34 : .86) / SP, x: (left ? -1 : 1) * 50, y: 0 }); }
@@ -103,7 +103,7 @@ export function buildFilm(ses) {
       all.forEach((s, i) => { const o = T.rew + .45 + (N - 1 - i) * k, p = 1 - seg(t, o, o + .6); if (p > 0) stems.push({ ...s, p, from: { x: W / 2 + Math.sin(i * 2.4) * 620, y: H + 760, rot: Math.sin(i * 1.7) * .5, r: FLOWERS[s.f].size * 2, len: FLOWERS[s.f].size * 9, m: s.m } }); });
     } else {
       const grown = acts.reduce((n, a) => n + (a.k === 'put' ? ease(seg(t, a.take, a.take + 1.4)) : 0), 0), near = lerp(1.34, 1, ease(clamp((grown - 1) / Math.max(4, Math.min(9, N - 1)))));
-      let back = 1.34; for (const a of acts) if (a.st && t >= a.take && (a.k === 'put' || t < a.t1)) { const top = art.headAt({ a: a.st.a, R: art.toR(a.st.r) })[1] + art.topOf(FLOWERS[a.f]); back = Math.min(back, lerp(1.34, (bunch.y - 60) / (top * bunch.z), ease(seg(t, a.take, a.take + .8)))); } // 高的花放进来，镜头就退一点
+      let back = 1.34; for (const a of acts) if (a.st && t >= a.take && (a.k === 'put' || t < a.t1)) { const top = art.headAt(spot(a))[1] + art.topOf(FLOWERS[a.f]); back = Math.min(back, lerp(1.34, (bunch.y - 60) / (top * bunch.z), ease(seg(t, a.take, a.take + .8)))); } // 高的花放进来，镜头就退一点
       const h = easeInOut(seg(t, T.wrap - .2, T.hero)), cd = ses.card ? easeInOut(seg(t, T.card - .2, T.card + 1)) : 0, en = easeInOut(seg(t, T.tail - .1, T.tail + 1.3));
       P = art.mixPose(MINI, { ...bunch, z: bunch.z * Math.max(.6, Math.min(near, back)) }, ease(cm)); P = art.mixPose(P, HERO(H, wide), h); P = art.mixPose(P, CARD(H), cd); P = art.mixPose(P, END(H, wide, room), en);
       wt = (t - T.wrap) * SP;
@@ -115,8 +115,8 @@ export function buildFilm(ses) {
       }
     }
     if (cm < 1 && !intro) { const up = cur?.k === 'leave' ? Math.sin(Math.PI * ease(seg(t, cur.t0 + .3, cur.t0 + 2.5))) : 0; art.drawRow(c, ps, rowTop, rowBottom(H), { x0, x1, dy: ease(cm) * (H + 240), skip: cur && cur.k === 'put' && t >= cur.take ? cur.f : -1, raise: up > 0 ? { f: cur.f, up } : null }); }
-    const wr = wt > .001 ? take.at(wt) : null, fold = wr ? clamp(wr.folded) * snug : 0; for (const s of stems) { const q = shake.get(s.s); if (q) s.d = drift(t, s, art.placed(s, fold), q.hits, q.k); }
-    art.drawBouquet(c, P, stems, { t, sway: .4, wr, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, sc) });
+    const wr = wt > .001 ? take.at(wt) : null, fold = wr ? clamp(wr.folded) * snug : 0; art.settle(stems); for (const s of stems) { const q = shake.get(s.s); if (q) { s.d = drift(t, s, art.placed(s, fold, P0), q.hits, q.k); s.nd = tip(t, q.hits, q.k); } }
+    art.drawBouquet(c, P, stems, { t, sway: .4, wr, paper: ses.paper, band: ses.ribbon, lift, q: sc, view: [x0, 0, x1, H] });
 
     /* 印在台面上的字 */
     const X = 76, foot = H - 96;
@@ -147,8 +147,8 @@ export function buildFilm(ses) {
   /** 影片结束后，按坐标找到点中的那枝花 */
   function pick(c, x, y, wide, room) {
     const { H } = frame(c), P = END(H, wide, room), px = (x - P.x) / P.z, py = (P.y - y) / P.z; let best = null;
-    for (const s of st.stems) { const [hx, hy] = art.placed({ f: s.f, a: s.a, R: art.toR(s.r) }, snug), d = Math.hypot(px - hx, py - hy) / FLOWERS[s.f].size; if (d < 1.1 && (!best || d < best.d)) best = { d, s }; }
-    return best?.s || null;
+    for (const s of all) { const [hx, hy] = art.placed(s, snug, P0), d = Math.hypot(px - hx, py - hy) / FLOWERS[s.f].size; if (d < 1.1 && (!best || d < best.d)) best = { d, s }; }
+    return st.stems.find(s => s.s === best?.s.s) || null;
   }
   const near = [...new Set(acts.filter(a => a.say || a.k === 'look' || a.k === 'leave').map(a => a.f))]; // 会凑近看的那几枝，大图先备好
   const hand = [ses.to, ses.from, ses.card, ...Object.values(ses.says), '：'].join(''), words = [hand, ...hes.map(h => h.line), ...FLOWERS.map(f => f.cn), when.day, when.time, head, title, stay, mat, sign, '从第一枝开始。一枝一枝：'].join('');

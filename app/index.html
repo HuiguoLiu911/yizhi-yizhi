@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#c3bdc8">
+<meta name="theme-color" content="#e6e1d6">
+<script>/* 底色跟着时间走：一打开就是对的颜色，不先闪一下别的。和 js/art.js 里的 MOODS、moodAt 一致 */
+(function(h,d){var c=h>=5&&h<9?'#d9dfe0':h>=9&&h<16?'#e6e1d6':h>=16&&h<19?'#e8cdb6':'#c3bdc8';d.documentElement.style.setProperty('--ground',c);d.querySelector('meta[name=theme-color]').content=c})(new Date().getHours(),document)</script>
 <meta name="description" content="给一个人，一枝一枝挑一束花。挑花的过程会变成一段影片，送到 TA 手里。">
 <title>一枝一枝</title>
 <script>/* 刚更新过，手机里还是旧的那份：打开时对一下版本，不一样就重新取。正在挑花的时候不打扰 */

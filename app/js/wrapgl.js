@@ -1,6 +1,7 @@
 // 把纸和丝带画出来（WebGL2）。画在一张透明的画布上，再贴进花束那一层。
 import { N, NV, build, unroll } from './wrapgeo.js';
 import { RW, C } from './wrapsim.js';
+import { SRC, paint } from './curl.js';
 const lin = h => [1, 3, 5].map(i => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 const LIB = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
@@ -64,7 +65,9 @@ export class WrapGL {
   /** 着色器让显卡在后台编译，编好了再用，不卡页面 */
   prog(v, f) { const gl = this.gl, p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(p, o); } gl.linkProgram(p); return p; }
   async compiled() { const { gl, par } = this; if (this.pp) return; for (let i = 0; par && i < 400 && !this.raw.every(p => gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)); i++) await new Promise(r => setTimeout(r, 16)); this.pp ??= this.use(this.raw[0]); this.rp ??= this.use(this.raw[1]); }
-  use(p) { const gl = this.gl; if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('着色器没编过：' + (gl.getProgramInfoLog(p) || gl.getAttachedShaders(p).map(o => gl.getShaderInfoLog(o)).join(''))); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a] = gl.getUniformLocation(p, a); } gl.useProgram(p); for (const [k, v] of [['uC', 0], ['uSh', 1], ['uAt', 2], ['uFo', 3]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u }; }
+  /** 卷边白纸有自己的一套着色器，用到了才编译 */
+  async whiten() { const { gl, par } = this; if (this.white) return; const raw = (this.whiteRaw ??= SRC.map(s => this.prog(...s))); for (let i = 0; par && i < 400 && !raw.every(p => gl.getProgramParameter(p, par.COMPLETION_STATUS_KHR)); i++) await new Promise(r => setTimeout(r, 16)); this.white ??= raw.map(p => this.use(p)); }
+  use(p) { const gl = this.gl; if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error('着色器没编过：' + (gl.getProgramInfoLog(p) || gl.getAttachedShaders(p).map(o => gl.getShaderInfoLog(o)).join(''))); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a] = gl.getUniformLocation(p, a); } gl.useProgram(p); for (const [k, v] of [['uC', 0], ['uSh', 1], ['uAt', 2], ['uFo', 3], ['uGt', 4]]) if (u[k]) gl.uniform1i(u[k], v); return { p, u }; }
   /** 准备一种包法的网格：马上要，或者一张纸一张纸慢慢备 */
   style(id) { if (this.styles[id]) return this.styles[id]; const g = this.make(id); let r; while (!(r = g.next()).done); return this.styles[id] = r.value; }
   async soon(id) { if (this.styles[id]) return; const g = this.make(id); let r; while (!(r = g.next()).done) await new Promise(k => setTimeout(k)); this.styles[id] ??= r.value; }
@@ -97,6 +100,7 @@ export class WrapGL {
   }
   /** pass 0：花后面的一层；1：花前面的一层。view 把 1 单位换成画布坐标 */
   draw(pass, o) {
+    if (o.white) return paint(this, pass, o);
     const { gl, pp, rp } = this, { w, h, z, ox, oy, st, ws = 1.2, mat, fade = 1, ribs = [], ribCol, atlas, cells = {}, set = {} } = o, cv = this.cv;
     if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); } if (st?.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.W, st.list.length * 2, gl.RGBA, gl.FLOAT, st.data); st.dirty = false; o.shadow = true; }
     const kx = 2 * 100 * z / cv.width, ky = 2 * 100 * z / cv.height, view = [kx, ky, 2 * ox / cv.width - 1, 1 - 2 * oy / cv.height]; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);

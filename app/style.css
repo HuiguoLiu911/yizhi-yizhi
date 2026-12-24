@@ -93,6 +93,10 @@ legend{padding:0;color:var(--soft)}legend b{font-weight:400;color:var(--ink);mar
 .sw label::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s}
 .sw label:has(:checked)::after{transform:none}
 .sw label:has(:checked) i{transform:translateY(-3px)}
+fieldset .sw{transition:opacity .3s}
+fieldset:disabled .sw{opacity:.3;pointer-events:none} /* 卷边白纸自带绳子，丝带用不上 */
+fieldset:disabled .sw label:has(:checked)::after{transform:scaleX(0)}
+fieldset:disabled .sw label:has(:checked) i{transform:none}
 .sw label:has(:focus-visible){outline:1.5px solid var(--ink);outline-offset:4px}
 
 /* 一张真的卡片 */

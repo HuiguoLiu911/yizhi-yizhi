@@ -8,7 +8,7 @@ import { image } from './pull.js';
 import { awake } from './awake.js';
 import { demoSession } from './demo.js';
 import { Take, Wrapping, never } from './wrap.js';
-import { Flex } from './flex.js';
+import { Flex, nod } from './flex.js';
 
 const $ = id => document.getElementById(id), { W, GAP, clamp, lerp, ease, easeOut, easeInOut } = art;
 const cv = $('stage'), cx = cv.getContext('2d', { alpha: false }), css = (k, v) => document.documentElement.style.setProperty(k, v);
@@ -68,21 +68,21 @@ const round = s => { s.a = Math.round(s.a * 100) / 100; s.R = Math.round(s.R); r
 const full = () => stems.length >= S.MAX_STEMS;
 
 /* ---------- 花束：包装现在的样子、花现在怎么晃 ---------- */
-const wr = new Wrapping('layer'), flex = new Flex(), near3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)); let hand = null, tone = null, rib = null, swapTo = '', tieP = null, tieV = [0, 0], tieA = [0, 0];
+const wr = new Wrapping('layer'), flex = new Flex(), near3 = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)); let hand = null, tone = null, rib = null, swapTo = '', worn = 'milk', tieP = null, tieV = [0, 0], tieA = [0, 0];
 wr.on = k => { if (k === 'gone') { if (swapTo) { wr.setStyle(swapTo); swapTo = ''; wr.start().byHand = false; } return; } if (k === 'tie') { crinkle(.35, .05); return; } crinkle(k === 'K' ? .4 : .75, k === 'K' ? .07 : .11, .12); };
 const styleOf = () => art.PAPER_SET[ses.paper].style, inWrap = v => v === 'wrap' || v === 'write';
 function wrapStep(v, ls, P, t) {
-  const want = art.PAPER_SET[ses.paper].tone, wr1 = art.RIBBON_SET[ses.ribbon].tone, k = 1 - Math.exp(-dt * 7); tone = swapTo && tone ? tone : tone && wr.slide > 0 ? { a: near3(tone.a, want.a, k), b: near3(tone.b, want.b, k), tis: near3(tone.tis, want.tis, k), grain: want.grain } : want; rib = swapTo && rib ? rib : rib && wr.sig > 0 ? near3(rib, wr1, k) : wr1; if (Math.abs(tone.a[0] - want.a[0]) + Math.abs(tone.a[2] - want.a[2]) + Math.abs(tone.b[0] - want.b[0]) < .002 && !swapTo) tone = want; if (Math.abs(rib[0] - wr1[0]) + Math.abs(rib[1] - wr1[1]) < .002 && !swapTo) rib = wr1;
+  if (!swapTo) worn = ses.paper; const want = art.PAPER_SET[ses.paper].tone, wr1 = art.RIBBON_SET[ses.ribbon].tone, k = 1 - Math.exp(-dt * 7); tone = swapTo && tone ? tone : tone && wr.slide > 0 ? { a: near3(tone.a, want.a, k), b: near3(tone.b, want.b, k), tis: near3(tone.tis, want.tis, k), grain: want.grain } : want; rib = swapTo && rib ? rib : rib && wr.sig > 0 ? near3(rib, wr1, k) : wr1; if (Math.abs(tone.a[0] - want.a[0]) + Math.abs(tone.a[2] - want.a[2]) + Math.abs(tone.b[0] - want.b[0]) < .002 && !swapTo) tone = want; if (Math.abs(rib[0] - wr1[0]) + Math.abs(rib[1] - wr1[1]) < .002 && !swapTo) rib = wr1;
   if (inWrap(v)) { if (!wr.off && !swapTo && !wr.busy && !wr.done) { wr.setStyle(styleOf()); wr.start().byHand = v === 'wrap'; } if (v === 'write' && wr.busy) wr.hurry(); } else if (wr.slide > 0 || wr.sig >= 0) { swapTo = ''; if (!wr.off) wr.undo(); }
   if (tieP) { const vx = (P.x - tieP.x) / dt / P.z, vy = (P.y - tieP.y) / dt / P.z; tieA = [lerp(tieA[0], clamp((vx - tieV[0]) / dt, -3e3, 3e3), .5), lerp(tieA[1], clamp((vy - tieV[1]) / dt, -3e3, 3e3), .5)]; tieV = [vx, vy]; } tieP = { x: P.x, y: P.y }; const still = Math.hypot(...tieA) < 40; // 花束自己被挪动时，花和丝带会跟着甩
   wr.step(dt, still ? [0, 0] : [tieA[0] / 100 * .5, -tieA[1] / 100 * .5]);
-  const f = clamp(wr.folded) * art.snug(ses.paper), sq = wr.near, go = Math.abs(sq[0]) + Math.abs(sq[1]) > .05; flex.step(dt, ls, s => art.placed(s, f), { t, push: still ? [0, 0] : [tieA[0] * .35, -tieA[1] * .35], hand, shove: go ? (x, y) => { const v = sq[x < 0 ? 0 : 1], w = clamp(Math.abs(x) / 260); return [(x < 0 ? 1 : -1) * v * w * 300, Math.abs(v) * w * 60]; } : null });
+  art.settle(ls.filter(s => !s.gone && !s.out).concat(held?.at && mode === 'bunch' ? { ...held.at, f: held.f, w: held.q * .9, o: [0, 0] } : []), dt); const f = clamp(wr.folded) * art.snug(worn), sq = wr.near, go = Math.abs(sq[0]) + Math.abs(sq[1]) > .05; flex.step(dt, ls, s => art.placed(s, f, worn), { t, push: still ? [0, 0] : [tieA[0] * .35, -tieA[1] * .35], hand, shove: go ? (x, y) => { const v = sq[x < 0 ? 0 : 1], w = clamp(Math.abs(x) / 260); return [(x < 0 ? 1 : -1) * v * w * 300, Math.abs(v) * w * 60]; } : null });
 }
 let taken = -1; // 刚拿走的那一枝，原处先空着
-function put(f, place, from, m) {
+function put(f, place, from, m, drop = null) {
   taken = f;
-  closeLook(); const s = round({ s: nextId++, f, a: place.a, R: place.R, m: m ?? art.mirrorFor(f, place.a), p: 0, from }); stems.push(s);
-  rec({ k: 'put', f, s: s.s, a: s.a, r: s.R / 100, m: s.m }); setTimeout(() => ping(f, .55), 620); setMode('bunch'); ask(s, true); refresh();
+  closeLook(); const s = round({ s: nextId++, f, a: place.a, R: place.R, m: m ?? art.mirrorFor(f, place.a), p: drop ? 1 : 0, from, drop }); stems.push(s);
+  rec({ k: 'put', f, s: s.s, a: s.a, r: s.R / 100, m: s.m }); setTimeout(() => ping(f, .55), drop ? 170 : 620); setMode('bunch'); ask(s, true); refresh();
 }
 function giveBack(s) { s.gone = { x: W / 2, y: H + 700, rot: s.a * .5, r: FLOWERS[s.f].size * 1.6, len: FLOWERS[s.f].size * 7, m: s.m }; s.from = s.gone; s.p = 1; delete ses.says[s.s]; rec({ k: 'back', s: s.s }); ping(s.f, .22); if (sel === s) unselect(); refresh(); }
 const alive = () => stems.filter(s => !s.gone);
@@ -122,7 +122,12 @@ function drawStrip() {
   strip.width = w * dpr; strip.height = h * dpr; sg.setTransform(dpr, 0, 0, dpr, 0, 0); sg.imageSmoothingQuality = 'high'; const cw = w / FLOWERS.length, base = h - 9;
   FLOWERS.forEach((f, i) => { const g = Math.exp(-((i - pos) ** 2) / .55), hh = base * .52 + g * base * .48, z = Math.max(cw / 40, hh / 132), sw = cw / z, sh = hh / z; if (petals) sg.drawImage(petals, i * 40 + (40 - sw) / 2, (132 - sh) / 2, sw, sh, i * cw, base - hh, cw + .3, hh); if (have.has(i)) { sg.fillStyle = '#24261f'; sg.fillRect(i * cw + cw / 2 - 1.5, h - 5, 3, 3); } });
 }
-$('scrub').oninput = e => { wake(); poke(); target = +e.target.value; };
+let press = null, tapAt = -1e4; // 点一下色带：翻到那一格，响那种花的音。按着划过去不出声
+$('scrub').oninput = e => { wake(); poke(); if (performance.now() - tapAt > 300) target = +e.target.value; };
+$('scrub').onpointerdown = e => { press = { id: e.pointerId, x: e.clientX, y: e.clientY }; };
+$('scrub').onpointermove = e => { if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press = null; };
+$('scrub').onpointercancel = () => { press = null; };
+$('scrub').onpointerup = e => { const p = press; press = null; if (p?.id !== e.pointerId || mode !== 'row') return; const b = strip.getBoundingClientRect(), i = clamp(Math.floor((p.x - b.left) / b.width * FLOWERS.length), 0, LAST); wake(); poke(); tapAt = performance.now(); target = i; ping(i, .4); };
 
 /* ---------- 四步：随时能回去 ---------- */
 const STEPS = ['shop', 'wrap', 'write', 'send'], tabs = [...document.querySelectorAll('#steps button')];
@@ -136,7 +141,7 @@ async function go(v) {
     if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') crinkle(.8, .1); }
     if (from === 'write') readCard(); if (from === 'send') { stopSound(); film = null; playing = false; }
     if (v === 'shop') { setMode('bunch'); view('shop'); refresh(); }
-    if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); for (const p in art.PAPER_SET) art.loadWraps(p, ses.ribbon).catch(() => {}); }
+    if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); for (const p in art.PAPER_SET) if (!art.PAPER_SET[p].old) art.loadWraps(p, ses.ribbon).catch(() => {}); }
     if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); fitFrom(); }
     if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA '}会收到这个。`; $('hesFor').textContent = named('给 TA 看哪些犹豫'); for (const f of ['export', 'sheet']) import(`./${f}.js`).catch(() => {}); $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); fhNow = 0; view('send'); }
   } finally { going = false; }
@@ -150,7 +155,7 @@ function keep(now) {
   try { alive().length ? localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), clock: Math.round(clock), nextId, f: centre(), view: cur(), ses })) : localStorage.removeItem(DRAFT); } catch {}
 }
 function draft() { // 两周以内、现在还认得的才算
-  try { const d = JSON.parse(localStorage.getItem(DRAFT)), s = d.ses; return Date.now() - d.at < 12096e5 && s.v === 3 && s.ev.every(e => !(e.f > LAST)) && art.PAPER_SET[s.paper] && art.RIBBON_SET[s.ribbon] && S.stemsAt(s.ev).length ? d : null; } catch { return null; }
+  try { const d = JSON.parse(localStorage.getItem(DRAFT)), s = d.ses; if (art.PAPER_SET[s.paper]?.old) s.paper = 'curl'; return Date.now() - d.at < 12096e5 && s.v === 3 && s.ev.every(e => !(e.f > LAST)) && art.PAPER_SET[s.paper] && art.RIBBON_SET[s.ribbon] && S.stemsAt(s.ev).length ? d : null; } catch { return null; }
 }
 addEventListener('pagehide', () => keep(true)); document.addEventListener('visibilitychange', () => document.hidden && keep(true)); document.addEventListener('input', () => keep());
 
@@ -197,11 +202,13 @@ function release(e) {
   else if (d.mode === 'void') unselect();
   else if (d.mode === 'held' && held) {
     const h = held, y = h.y; held = null; if (h.s) delete h.s.out; const inside = mode === 'bunch' && y < bunchP.y + 40;
-    if (h.s) { if (inside) { Object.assign(h.s, fromPoint(h.x, h.y)); round(h.s); rec({ k: 'move', s: h.s.s, a: h.s.a, r: h.s.R / 100 }); ping(h.f, .3); h.s.from = { x: h.x, y: h.y, rot: h.rot, r: h.r, len: h.len, m: h.m }; h.s.p = .5; note(); } else giveBack(h.s); }
-    else if (inside && e?.type !== 'pointercancel') { const pl = fromPoint(h.x, h.y); put(h.f, pl, { x: h.x, y: h.y, rot: h.rot, r: h.r, len: h.len, m: h.m }, h.m); }
+    if (h.s) { if (inside) { Object.assign(h.s, fromPoint(h.x, h.y)); round(h.s); rec({ k: 'move', s: h.s.s, a: h.s.a, r: h.s.R / 100 }); setTimeout(() => ping(h.f, .34), 150); h.s.drop = dropOf(h); h.s.h = null; h.s.p = 1; note(); } else giveBack(h.s); }
+    else if (inside && e?.type !== 'pointercancel') { const pl = fromPoint(h.x, h.y); put(h.f, pl, { x: h.x, y: h.y, rot: h.rot, r: h.r, len: h.len, m: h.m }, h.m, h.q > .97 ? dropOf(h) : null); }
     else { if (d.far > 150 && clock - h.t > 500) { closeLook(); rec({ k: 'leave', f: h.f, d: Math.round(clock - h.t) }); } back = { ...h, q: 0 }; setMode('row'); }
   }
 }
+/** 松手那一刻，手里这枝在哪、多快、多高 */
+const dropOf = h => ({ h: [(h.x - bunchP.x) / bunchP.z, (bunchP.y - h.y) / bunchP.z], v: [(h.vx ?? 0) / bunchP.z * .5, -(h.vy ?? 0) / bunchP.z * .5], z: h.hz ?? 0, nd: h.nd, nw: h.nw });
 /* 包装这一屏：折纸、拨丝带、碰花 */
 let wrapPtr = null; const inBunch = (x, y) => [(x - pose.x) / pose.z, (pose.y - y) / pose.z];
 function touchWrap(e, x, y) { const [bx, by] = inBunch(x, y); if (Math.abs(bx) > 640 || by > 1000 || by < -680) return; if (document.activeElement?.blur) document.activeElement.blur(); wrapPtr = e.pointerId; cv.setPointerCapture(e.pointerId); const what = wr.touch(bx / 100, by / 100); cv.classList.add('grab'); if (!what) moveWrap(x, y); else if (what === 'fold') crinkle(.3, .05); }
@@ -249,15 +256,19 @@ function shopFrame(now, t, v) {
   let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y + easeInOut(grid) * (wide() ? 760 : -520) }, bunchP, e);
   else if (wide()) P = art.fit(ls, ses.paper, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, ses.paper, 130, f - 74, { max: 1 }) : art.fit(ls, ses.paper, 130, Math.max(f + 90, H * .36), { max: .8 }); }
   if (!shop) { pose = pose ? { x: to(pose.x, P.x, 4.2), y: to(pose.y, P.y, 4.2), z: to(pose.z, P.z, 4.2) } : P; P = pose; } else pose = P;
-  if (shop) hand = held && mode === 'bunch' && drag ? { x: (held.x - P.x) / P.z, y: (P.y - held.y) / P.z, r: FLOWERS[held.f].size * .5 } : null; if (shop && e < .02) { tieP = null; tieA = [0, 0]; }
+  if (shop) hand = null; if (shop && e < .02) { tieP = null; tieA = [0, 0]; } if (held && drag) carry();
   wrapStep(v, stems, P, t); foldHint(v);
-  art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: ses.paper, band: ses.ribbon, lift, q: Math.min(1, k * dpr) });
-  if (held && drag) { // 手里拎着的一枝
-    held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); const q = ease(held.q), f = FLOWERS[held.f], pl = fromPoint(drag.x, drag.y - 40), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.06, held.from === 'stem' ? 1 : q), ratio = Math.round(lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q) * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0);
-    held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; const w = 11, vx = (held.x - (held.lx ?? held.x)) / dt, vy = (held.y - (held.ly ?? held.y)) / dt; held.lx = held.x; held.ly = held.y; const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .055, -.24 * held.len, .24 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .16 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
-    art.drawLying(cx, held.f, held.x, held.y, held.rot, { r, len: held.len, m: held.m, up: .6, big: true, bend: { d: held.b } });
-  }
+  const near = held && drag ? ease(art.seg(held.q, .72, .97)) : 0, hv = near > 0 ? { ...held.at, f: held.f, m: held.m, x: (held.x - P.x) / P.z, y: (held.y - P.y) / P.z, rot: held.rot, r: held.r / P.z, len: held.len / P.z, bend: { d: held.b / P.z }, hz: held.hz, nd: held.nd, alpha: Math.min(1, near * 2) } : null;
+  const took = art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: worn, band: ses.ribbon, lift, q: k * dpr, view: [x0, 0, x1, H], held: hv });
+  if (held && drag && !(took && near >= 1)) art.drawLying(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, up: .6, big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
   art.drawLight(cx, H, t, mood, { x0, x1 });
+}
+
+/** 手里拎着的一枝：跟着手指走，花茎慢半拍，花头跟着点；到了花束上面，花茎自己对准扎口 */
+function carry() {
+  held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); if (held.q > .995) held.q = 1; const q = ease(held.q), f = FLOWERS[held.f], pl = (held.at = fromPoint(drag.x + held.dx, drag.y + held.dy)), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.08, held.from === 'stem' ? 1 - Math.exp(-dt * 10) : q), ratio = Math.round(lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q) * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0); held.hz = to(held.hz ?? 0, 120, 9);
+  const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
+  const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .055, -.24 * held.len, .24 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .16 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
 }
 
 /* ---------- 影片播放 ---------- */
@@ -290,11 +301,11 @@ function stopSound() { tune?.stop(); tune = null; awake('film', false); }
 
 /* ---------- 包花、写卡片 ---------- */
 function swatches(id, set, key, nameId) {
-  const name = o => `${o.cn}${o.mat ?? '真丝带'}`; $(nameId).textContent = name(set[ses[key]]); const say = () => { if (key === 'paper') $('ribbonName').closest('fieldset').dataset.p = ses.paper; }; say();
-  $(id).replaceChildren(...Object.entries(set).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); const was = styleOf(); await art.loadWraps(key === 'paper' ? v : ses.paper, key === 'ribbon' ? v : ses.ribbon); ses[key] = v; $(nameId).textContent = name(o); say(); const st = styleOf(); if (key === 'paper' && st !== was) { swapTo = st; wr.undo(); } else if (key === 'paper') { wr.kick('L', -2.2); wr.kick('R', -2.6); } else wr.flick(); crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
+  const name = o => `${o.cn}${o.mat ?? '真丝带'}`; $(nameId).textContent = name(set[ses[key]]); const say = () => { const own = art.tieOf(ses.paper, '') === 'cord'; $('ribbonName').closest('fieldset').disabled = own; $('ribbonName').textContent = own ? '这张纸自带白棉绳' : `${art.RIBBON_SET[ses.ribbon].cn}真丝带`; }; say(); // 卷边白纸自己带绳子，丝带那排先放一放
+  $(id).replaceChildren(...Object.entries(set).filter(([, o]) => !o.old).map(([v, o]) => { const l = document.createElement('label'), r = document.createElement('input'), i = document.createElement('i'); r.type = 'radio'; r.name = key; r.value = v; r.checked = ses[key] === v; r.setAttribute('aria-label', o.cn); i.style.backgroundImage = `url(img/wrap/sw-${v}.webp)`; r.onchange = async () => { wake(); const was = styleOf(); await art.loadWraps(key === 'paper' ? v : ses.paper, key === 'ribbon' ? v : ses.ribbon); ses[key] = v; $(nameId).textContent = name(o); say(); const st = styleOf(); if (key === 'paper' && st !== was) { swapTo = st; wr.undo(); } else if (key === 'paper') { wr.kick('L', -2.2); wr.kick('R', -2.6); } else wr.flick(); crinkle(key === 'paper' ? .7 : .25, key === 'paper' ? .08 : .03); }; l.append(r, i); return l; }));
 }
 let hintKey = '', hintAt = 0; // 桌上那句提示：该折哪边、丝带能拨
-function foldHint(v) { if (v !== 'wrap') { hintKey = ''; return; } const n = wr.next, k = n || (wr.done && wr.byHand && !hintAt ? 'pull' : wr.sig >= 0 && hintAt ? 'pull' : ''); if (k === hintKey) return; hintKey = k; if (k === 'pull') hintAt = 1; $('foldTip').textContent = k === 'L' ? '把左边的纸折过来。' : k === 'R' ? '再折右边。' : k === 'pull' ? (never() ? '花可以碰一碰。' : '丝带可以拉一拉，花也能碰。') : ''; }
+function foldHint(v) { if (v !== 'wrap') { hintKey = ''; return; } const n = wr.next, k = n || (wr.done && wr.byHand && !hintAt ? 'pull' : wr.sig >= 0 && hintAt ? 'pull' : ''); if (k === hintKey) return; hintKey = k; if (k === 'pull') hintAt = 1; $('foldTip').textContent = k === 'L' ? '把左边的纸折过来。' : k === 'R' ? '再折右边。' : k === 'pull' ? (never() ? '花可以碰一碰。' : `${styleOf() === 'curl' ? '绳子' : '丝带'}可以拉一拉，花也能碰。`) : ''; }
 $('toWrap').onclick = () => go('wrap'); $('toWrite').onclick = () => go('write'); $('toSend').onclick = () => go('send');
 const grow = () => { const c = $('card'); c.style.height = 'auto'; c.style.height = `${c.scrollHeight}px`; }; $('card').oninput = grow;
 const fitFrom = () => { const e = $('from'), s = e.style; s.fontSize = ''; const q = e.clientWidth / e.scrollWidth; if (q < 1) s.fontSize = `${parseFloat(getComputedStyle(e).fontSize) * q * .97}px`; }; $('from').oninput = fitFrom; // 名字长就写小一点

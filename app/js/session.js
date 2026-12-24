@@ -2,7 +2,7 @@
 import { FLOWERS } from './flowers.js';
 
 export const MAX_STEMS = 21;
-export const PAPERS = ['milk', 'pink', 'sage', 'blue', 'kraft', 'bare'];
+export const PAPERS = ['milk', 'pink', 'sage', 'blue', 'kraft', 'bare', 'curl']; // 链接里记的是“第几个”：新的只能往后加，前面的顺序不能动
 export const RIBBONS = ['ivory', 'rose', 'wine', 'green'];
 
 export function newSession() {

@@ -17,11 +17,12 @@ function noise(ctx, dur) { const b = ctx.createBuffer(1, Math.max(1, Math.floor(
 
 /* 琴音：Salamander Grand Piano 的采样，削掉高频做成蒙毛毡的声音。没取到就用下面合成的顶上 */
 const KEYS = [45, 51, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87], RAW = {}, BUF = {};
-export const fetchKeys = () => Promise.all(KEYS.map(async m => { RAW[m] ??= await (await fetch(new URL(`../snd/${m}.mp3`, import.meta.url))).arrayBuffer(); })).catch(() => {});
-export async function readyKeys(ctx) { await fetchKeys(); await Promise.all(KEYS.map(async m => { if (!BUF[m] && RAW[m]) BUF[m] = await ctx.decodeAudioData(RAW[m].slice(0)); })).catch(() => {}); }
+const load = m => (RAW[m] ??= (async () => { for (let i = 0; i < 3; i++) { try { const r = await fetch(new URL(`../snd/${m}.mp3`, import.meta.url)); if (r.ok) return await r.arrayBuffer(); } catch {} await new Promise(r => setTimeout(r, 300 + i * 900)); } delete RAW[m]; return null; })()); // 网站偶尔会回一次“忙”，多试两回
+export const fetchKeys = () => Promise.all(KEYS.map(load));
+export async function readyKeys(ctx) { await Promise.all(KEYS.map(async m => { if (BUF[m]) return; const a = await load(m); if (a) try { BUF[m] = await ctx.decodeAudioData(a.slice(0)); } catch {} })); }
 const wob = t => { const x = Math.sin(t * 127.1 + 3.7) * 43758.5453; return x - Math.floor(x); }; // 每个音轻重快慢都差一点，同一时刻永远一样
 export function key(ctx, bus, t, midi, vel = .5, pan = 0) {
-  const m = KEYS.reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a)), b = BUF[m]; if (!b) return synth(ctx, bus, t, midi, vel, pan);
+  const m = KEYS.reduce((a, b) => (BUF[b] && (!BUF[a] || Math.abs(b - midi) < Math.abs(a - midi)) ? b : a)), b = BUF[m]; if (!b) return synth(ctx, bus, t, midi, vel, pan);
   const o = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(), v = vel * (.84 + .32 * wob(midi + vel)); o.buffer = b; o.playbackRate.value = Math.pow(2, (midi - m) / 12);
   lp.type = 'lowpass'; lp.Q.value = .2; lp.frequency.value = 1300 + v * 4200; g.gain.value = v * 2.3; p.pan.value = pan; o.connect(lp); lp.connect(g); g.connect(p); p.connect(bus); o.start(t);
 }

@@ -54,7 +54,7 @@ const rec = o => { ses.ev.push({ t: Math.round(clock), ...o }); keep(); };
 function closeLook() { if (lookAt >= 0) { const d = Math.min(60000, clock - lookFrom); if (d >= 3000 && ses.ev.length < 260) { ses.ev.push({ t: Math.round(lookFrom), k: 'look', f: lookAt, d: Math.round(d) }); ses.ev.sort((a, b) => a.t - b.t); } } lookAt = -1; }
 const centre = () => clamp(Math.round(pos), 0, LAST);
 const rowTop = () => (wide() ? 150 : 296), rowBottom = () => (wide() ? H - 130 : footTopRow - 40); let footTopRow = 1500;
-let bunchP = { x: W / 2, y: 1100, z: 1 }; // 花束在“看花束”时的位置，拖动和点选都按它换算
+let bunchV = [0, 0], bunchP = { x: W / 2, y: 1100, z: 1 }; // 花束在“看花束”时的位置，拖动和点选都按它换算
 
 function spot(f) { // 给“拿这枝”找个舒服的位置：离别的花远一点，主花靠中间，细的往外伸
   const F = FLOWERS[f], [r0, r1] = F.role === 'main' ? [300, 520] : F.role === 'line' ? [500, 630] : [430, 600], tilt = stems.reduce((s, x) => s + x.a, 0); let best = null;
@@ -221,7 +221,7 @@ function release(e) {
   }
 }
 /** 松手那一刻，手里这枝在哪、多快、多高 */
-const dropOf = h => ({ h: [(h.x - bunchP.x) / bunchP.z, (bunchP.y - h.y) / bunchP.z], v: [(h.vx ?? 0) / bunchP.z * .5, -(h.vy ?? 0) / bunchP.z * .5], z: h.hz ?? 0, nd: h.nd, nw: h.nw });
+const dropOf = h => ({ h: [(h.x - bunchP.x) / bunchP.z, (bunchP.y - h.y) / bunchP.z], v: [(h.vx ?? 0) / bunchP.z * .5, -(h.vy ?? 0) / bunchP.z * .5], z: h.hz ?? 0, nd: h.nd, nw: h.nw, pose: Number.isFinite(h.rot * (h.full ?? h.len)) ? { x: (h.x - bunchP.x + (h.b ?? 0)) / bunchP.z, rot: h.rot, len: (h.full ?? h.len) / bunchP.z } : null });
 /* 包装这一屏：折纸、拨丝带、碰花 */
 let wrapPtr = null; const inBunch = (x, y) => [(x - pose.x) / pose.z, (pose.y - y) / pose.z];
 function touchWrap(e, x, y) { const [bx, by] = inBunch(x, y); if (Math.abs(bx) > 640 || by > 1000 || by < -680) return; if (document.activeElement?.blur) document.activeElement.blur(); wrapPtr = e.pointerId; cv.setPointerCapture(e.pointerId); const what = wr.touch(bx / 100, by / 100); cv.classList.add('grab'); if (!what) moveWrap(x, y); else if (what === 'fold') crinkle(.3, .05); }
@@ -240,6 +240,7 @@ addEventListener('keydown', e => {
 
 /* ---------- 每一帧 ---------- */
 let film = null, filmT = 0, filmLast = 0, playing = false, tune = null, off = null, giftSel = null, ended = 0, pose = null, dt = 1 / 60, frameAt = 0;
+const glide = (p, v, b, w = 8.5) => { const y = p - b, c = v + w * y, e = Math.exp(-w * dt); return [b + (y + c * dt) * e, (v - w * c * dt) * e]; }; // 慢慢起步、慢慢停：整束花要挪位置时用，不猛地一动
 const to = (v, x, s) => lerp(v, x, 1 - Math.exp(-dt * s)); // 不管屏幕多少帧，走得一样快
 /** 点中的那朵慢慢抬起来，换了别的就慢慢落回去，不一下子跳。L 里记着每一枝抬了几成 */
 const rise = new Map(), giftRise = new Map(), rising = (L, id, s) => { if (id !== undefined && !L.has(id)) L.set(id, 0); for (const [n, q] of L) { const v = to(q, n === id ? 1 : 0, s); n !== id && v < .004 ? L.delete(n) : L.set(n, v); } return L.size ? L : null; };
@@ -286,7 +287,7 @@ function shopFrame(now, t, v) {
     else if (!(free && mode === 'row' && (hop = art.hopOf(pos, near, wide() ? 1 : 0)))) { const p0 = pos; if (drag?.mode === 'row') { pos = to(pos, target, 26); run = (pos - p0) / dt; } else coast(); gone = pos - p0; }
     peak = to(peak, hop ? target : pos, hop ? 13 : 30); vel = lerp(vel, gone / dt, .2); label(); enter = to(enter, 1, 2.6);
     const i = centre(), still = mode === 'row' && !hop && Math.abs(pos - i) < .12 && !held; if (still && i !== lookAt) { closeLook(); lookAt = i; lookFrom = clock; } else if (!still && lookAt >= 0 && i !== lookAt) closeLook(); if (still && clock - lookFrom > 300) art.handy(i, () => art.mirrorFor(i, spot(i).a), f => stems.some(s => s.f === f));
-    if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
+    if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); if (e0) { bunchP = b; bunchV = [0, 0]; } else { const [y, vy] = glide(bunchP.y, bunchV[0], b.y), [z, vz] = glide(bunchP.z, bunchV[1], b.z); bunchP = { x: b.x, y, z }; bunchV = [vy, vz]; } } else bunchV = [0, 0];
   }
   const camT = shop && mode !== 'bunch' ? 0 : 1; cam = clamp(camT, cam - dt / .76, cam + dt / .76); grid = to(grid, shop && mode === 'all' ? 1 : 0, 4.6); if (grid < .002) grid = 0; if (grid > .998) grid = 1;
   for (const s of stems) if (s.gone) s.p -= dt * 1.9; else if (s.p < 1) s.p = Math.min(1, s.p + dt * 1.02); if (stems.some(s => s.gone && s.p <= 0)) stems = stems.filter(s => !(s.gone && s.p <= 0)); const lift = rising(rise, sel?.s, 8);

@@ -18,8 +18,8 @@ export class Flex {
   constructor() { this.acc = 0; }
   /** at(s) 花头该在哪；push 是花束自己被晃动的加速度；hand 是手指或手里那枝花 {x,y,r} */
   step(dt, stems, at, { t = 0, push = [0, 0], hand = null, shove = null } = {}) {
-    const L = stems.filter(s => (s.p ?? 1) >= 1 && !s.gone && !s.out), A = L.map(at); for (const s of stems) if (!L.includes(s)) { s.h = s.d = s.nd = s.nw = null; s.hz = s.vz = 0; }
-    L.forEach((s, i) => { if (!s.h) { const o = s.drop; s.k = nature(s); s.hz = o ? o.z : 0; s.vz = 0; if (o) { s.h = [...o.h]; s.v = o.v.map(v => clamp(v, -700, 700)); s.nd = o.nd; s.nw = o.nw; s.fall = true; s.drop = null; } else { s.h = [...A[i]]; s.v = [0, 0]; if (s.from) this.land(s, A[i], L, A); } } if (s.k0 !== s.R) { s.k = nature(s); s.k0 = s.R; } });
+    const L = stems.filter(s => (s.p ?? 1) >= 1 && !s.gone && !s.out), A = L.map(at); for (const s of stems) if (!L.includes(s)) { s.h = s.d = s.nd = s.nw = s.fix = null; s.hz = s.vz = 0; }
+    L.forEach((s, i) => { if (!s.h) { const o = s.drop; s.k = nature(s); s.hz = o ? o.z : 0; s.vz = 0; if (o) { s.h = [...o.h]; s.v = o.v.map(v => clamp(v, -700, 700)); s.nd = o.nd; s.nw = o.nw; s.fix = o.pose; s.fall = true; s.drop = null; } else { s.h = [...A[i]]; s.v = [0, 0]; if (s.from) this.land(s, A[i], L, A); } } if (s.k0 !== s.R) { s.k = nature(s); s.k0 = s.R; } });
     this.acc = Math.min(this.acc + dt, .06); let n = 0; const v0 = L.map(s => [...s.v]);
     while (this.acc >= DT) {
       this.acc -= DT; n++;

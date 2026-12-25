@@ -13,16 +13,19 @@ export function nod(s, x, y, dt) {
   for (let i = 0; i < n; i++) for (const c of [0, 1]) { s.nw[c] += (-w * w * s.nd[c] - 2 * SOFT * w * s.nw[c]) * h; s.nd[c] += s.nw[c] * h; }
   const m = Math.hypot(...s.nd); if (m > LEAN) { s.nd[0] *= LEAN / m; s.nd[1] *= LEAN / m; }
 }
+/** 碰一下：力气在 PUSH 秒里慢慢给完。一下子给满的话，停着的花第一帧就猛地一动，影子跟着抽一下，看着像闪 */
+const PUSH = .18, kick = (s, x, y, z = 0) => { (s.kicks ??= []).push([x, y, z, 0]); };
 /** 实时的：算每个花头现在偏离它该在的地方多少，写进 s.d（右、上为正）。s.hz 是它离自己的位置还有多高 */
 export class Flex {
   constructor() { this.acc = 0; }
   /** at(s) 花头该在哪；push 是花束自己被晃动的加速度；hand 是手指或手里那枝花 {x,y,r} */
   step(dt, stems, at, { t = 0, push = [0, 0], hand = null, shove = null } = {}) {
-    const L = stems.filter(s => (s.p ?? 1) >= 1 && !s.gone && !s.out), A = L.map(at); for (const s of stems) if (!L.includes(s)) { s.h = s.d = s.nd = s.nw = s.fix = null; s.hz = s.vz = 0; }
+    const L = stems.filter(s => (s.p ?? 1) >= 1 && !s.gone && !s.out), A = L.map(at); for (const s of stems) if (!L.includes(s)) { s.h = s.d = s.nd = s.nw = s.fix = s.kicks = null; s.hz = s.vz = 0; }
     L.forEach((s, i) => { if (!s.h) { const o = s.drop; s.k = nature(s); s.hz = o ? o.z : 0; s.vz = 0; if (o) { s.h = [...o.h]; s.v = o.v.map(v => clamp(v, -700, 700)); s.nd = o.nd; s.nw = o.nw; s.fix = o.pose; s.fall = true; s.drop = null; } else { s.h = [...A[i]]; s.v = [0, 0]; if (s.from) this.land(s, A[i], L, A); } } if (s.k0 !== s.R) { s.k = nature(s); s.k0 = s.R; } });
     this.acc = Math.min(this.acc + dt, .06); let n = 0; const v0 = L.map(s => [...s.v]);
     while (this.acc >= DT) {
       this.acc -= DT; n++;
+      for (const s of L) if (s.kicks?.length) { for (const q of s.kicks) { const f = (1 - Math.cos(Math.PI * 2 * (q[3] + DT / 2) / PUSH)) / PUSH * DT; s.v[0] += q[0] * f; s.v[1] += q[1] * f; if (q[2]) s.vz += q[2] * f; q[3] += DT; } s.kicks = s.kicks.filter(q => q[3] < PUSH - DT / 2); }
       for (const s of L) if (s.hz || s.vz) { s.vz += (-92 * s.hz - 17.5 * s.vz) * DT; s.hz += s.vz * DT; if (s.fall && s.hz < 16) { s.fall = false; this.land(s, A[L.indexOf(s)], L, A, .6); } if (Math.abs(s.hz) < .05 && Math.abs(s.vz) < .5) s.hz = s.vz = 0; } // 松手以后稳稳落下去，不弹
       L.forEach((s, i) => { const { w, z } = s.k, [ax, ay] = A[i], R = Math.max(1, Math.hypot(ax, ay)), nx = -ay / R, ny = ax / R, b = -breeze(t, s.s, R); // 沿着花茎的方向硬，横着软
         let fx = ax + nx * b - s.h[0], fy = ay + ny * b - s.h[1]; const al = (fx * ax + fy * ay) / R; fx += ax / R * al * 2.5; fy += ay / R * al * 2.5;
@@ -38,12 +41,12 @@ export class Flex {
     L.forEach((s, i) => { const x = s.h[0] - A[i][0], y = s.h[1] - A[i][1], m = Math.hypot(x, y), k = m > 130 ? 130 / m : 1; if (k < 1) { s.h[0] = A[i][0] + x * k; s.h[1] = A[i][1] + y * k; s.v[0] *= .7; s.v[1] *= .7; } s.d = [x * k, y * k]; });
   }
   /** 新的一枝落进来：自己颤一下，把旁边的挤开 */
-  land(s, [x, y], L, A, k0 = 1) { const R = Math.hypot(x, y) || 1, f = FLOWERS[s.f], a = (-x / R * 60 + (s.s % 2 ? 1 : -1) * 90) * k0, b = -y / R * 120 * k0; if (k0 === 1) s.v = [a, b]; else { s.v[0] += a; s.v[1] += b; } nod(s, a, b, 0); L.forEach((o, i) => { if (o === s || !o.v) return; const X = A[i][0] - x, Y = A[i][1] - y, d = Math.hypot(X, Y) || 1, r = (f.size + FLOWERS[o.f].size) * 1.15; if (d < r) { const k = (1 - d / r) * 100 * k0 / o.k.m; o.v[0] += X / d * k; o.v[1] += Y / d * k; o.vz = (o.vz || 0) - k * .55; nod(o, X / d * k, Y / d * k, 0); } }); }
-  poke(s, x, y) { if (s?.v) { s.v[0] += x; s.v[1] += y; nod(s, x, y, 0); } }
+  land(s, [x, y], L, A, k0 = 1) { const R = Math.hypot(x, y) || 1, f = FLOWERS[s.f], a = (-x / R * 60 + (s.s % 2 ? 1 : -1) * 90) * k0, b = -y / R * 120 * k0; kick(s, a, b); L.forEach((o, i) => { if (o === s || !o.v) return; const X = A[i][0] - x, Y = A[i][1] - y, d = Math.hypot(X, Y) || 1, r = (f.size + FLOWERS[o.f].size) * 1.15; if (d < r) { const k = (1 - d / r) * 100 * k0 / o.k.m; o.vz ??= 0; o.hz ??= 0; kick(o, X / d * k, Y / d * k, -k * .55); } }); }
+  poke(s, x, y) { if (s?.v) kick(s, x, y); }
 }
 
 /** 影片用的：同一个时刻永远是同一个样子。hits 是撞它一下的时刻 [{t, x, y}] */
-export function ringing(t, hits, k) { let x = 0, y = 0; for (const h of hits) { const u = t - h.t; if (u <= 0 || u > 3.5) continue; const a = Math.exp(-k.z * k.w * u) * Math.sin(k.w * u) / k.w; x += h.x * a; y += h.y * a; } return [x, y]; }
+export function ringing(t, hits, k) { let x = 0, y = 0; for (const h of hits) { const u = t - h.t; if (u <= 0 || u > 3.5) continue; const e = Math.min(1, u / PUSH), a = Math.exp(-k.z * k.w * u) * Math.sin(k.w * u) / k.w * e * e * (3 - 2 * e); x += h.x * a; y += h.y * a; } return [x, y]; }
 /** 影片里的点头：被撞一下，花头慢半拍地跟着歪 */
 export function tip(t, hits, k) { const [x, y] = ringing(t, hits, { w: 15.5 / Math.sqrt(k.m), z: SOFT }), m = Math.hypot(x, y) * NOD, q = m > 1e-6 ? NOD * LEAN * Math.tanh(m / LEAN) / m : 0; return [-x * q, y * q]; }
 /** 影片里这枝花此刻偏离多少：被撞的余颤，加上一点风 */

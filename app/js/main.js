@@ -46,7 +46,7 @@ const ping = (i, v = .5) => { if (ac) music.key(ac, bus, ac.currentTime + .01, m
 const crinkle = (d = .5, v = .06, at = 0) => { if (ac) music.rustle(ac, bus, ac.currentTime + .02 + at, d, v); };
 
 /* ---------- 挑花：状态和记录 ---------- */
-let ses = S.newSession(), stems = [], nextId = 1, pos = 0, target = 0, vel = 0, grid = 0, cam = 0, enter = 0;
+let ses = S.newSession(), stems = [], nextId = 1, pos = 0, target = 0, run = 0, vel = 0, grid = 0, cam = 0, enter = 0;
 let clock = 0, lastTick = 0, lastTouch = 0, lookAt = -1, lookFrom = 0, held = null, drag = null, sel = null, strum = false, wheel = 0;
 const poke = () => (lastTouch = performance.now());
 function tick(now) { const d = now - lastTick; lastTick = now; if (d < 1000 && now - lastTouch < 60000 && cur() === 'shop') clock += d; }
@@ -95,12 +95,12 @@ const named = s => (ses.to && [...ses.to].length <= 4 ? s.replace(/ ?TA ?/g, ses
 const PROMPTS = ['为什么是它', '它像 TA 的哪一点', '看到它想起什么', '想对 TA 说半句什么'];
 function ask(s) { keepSay(); sel = s; $('say').value = ses.says[s.s] || ''; $('say').placeholder = named(PROMPTS[(s.s - 1) % PROMPTS.length]); note(); }
 function keepSay() { if (!sel) return; const v = $('say').value.trim(); if (v) ses.says[sel.s] = v; else delete ses.says[sel.s]; }
-function unselect() { sel = null; if (document.activeElement === $('say')) $('say').blur(); note(); }
-function note() {
+function unselect(quiet) { sel = null; if (document.activeElement === $('say')) $('say').blur(); if (!quiet) note(); }
+function note() { if (mode !== 'bunch') return; // 正在淡出去的字不换，换了就是一闪
   const n = alive().length; $('say').hidden = $('putBack').hidden = !sel; $('toWrap').hidden = n < 3; $('more').hidden = full(); $('more').classList.toggle('line', !sel && n >= 3); $('toWrap').classList.toggle('line', !!sel);
   $('nname').textContent = sel ? FLOWERS[sel.f].cn : n ? `${n} 枝` : '还没有花'; $('nline').textContent = sel ? named('写一句，TA 会在影片里看到。不写也行。') : n ? advise() || '点一枝写句话，拖动可以换位置。' : '回去挑一枝。';
 }
-function toRow() { keepSay(); unselect(); setMode('row'); poke(); refresh(); }
+function toRow() { keepSay(); setMode('row'); unselect(); poke(); refresh(); }
 $('note').onsubmit = e => { e.preventDefault(); wake(); toRow(); };
 $('putBack').onclick = () => { if (sel) { const s = sel; giveBack(s); } };
 $('toBunch').onclick = () => { taken = -1; wake(); poke(); closeLook(); setMode('bunch'); unselect(); };
@@ -115,7 +115,13 @@ function advise() { // 店主的提醒：只看花束的搭配，不替人挑
 }
 function refresh() { const n = alive().length; $('tip').textContent = n ? advise() : '左右滑着看，看中哪一枝就往上拎。'; $('toBunch').hidden = !n; $('toBunch').setAttribute('aria-label', `看看花束，现在 ${n} 枝`); label(true); note(); steps(); }
 let shown = -1;
-function label(force) { const i = hop ? clamp(Math.round(target), 0, LAST) : centre(); if (i === shown && !force) return; shown = i; const f = FLOWERS[i]; $('fname').textContent = f.cn; $('fline').textContent = f.line; $('prev').disabled = i === 0; $('next').disabled = i === LAST; $('take').disabled = full(); $('scrub').value = i; $('scrub').setAttribute('aria-valuetext', `${f.cn}，第 ${i + 1} 种，共 ${FLOWERS.length} 种`); for (const d of [0, 1, -1]) art.loadBig(i + d); }
+/** 换字：旧的淡下去，新的淡上来，不硬切。换得太勤的时候直接换 */
+function swap(el, s) {
+  if (el.textContent === s) return; const now = performance.now(), quick = now - (el.at ?? -1e4) < 260, had = el.textContent; el.at = now; el.ghost?.remove(); el.ghost = null;
+  if (had && !quick && el.offsetParent && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const g = (el.ghost = el.cloneNode(true)); g.removeAttribute('id'); g.setAttribute('aria-hidden', 'true'); const a = el.getBoundingClientRect(), b = el.offsetParent.getBoundingClientRect(); g.style.cssText = `position:absolute;margin:0;left:${a.left - b.left}px;top:${a.top - b.top}px;width:${a.width}px;pointer-events:none`; el.parentElement.append(g); const o = { duration: 180, easing: 'ease-in-out', fill: 'both' }; g.animate([{ opacity: 1 }, { opacity: 0 }], o).onfinish = () => g.remove(); el.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, fill: 'none' }); }
+  el.textContent = s;
+}
+function label(force) { const i = hop ? clamp(Math.round(target), 0, LAST) : centre(); if (i === shown && !force) return; shown = i; const f = FLOWERS[i]; swap($('fname'), f.cn); swap($('fline'), f.line); $('prev').disabled = i === 0; $('next').disabled = i === LAST; $('take').disabled = full(); $('scrub').value = i; $('scrub').setAttribute('aria-valuetext', `${f.cn}，第 ${i + 1} 种，共 ${FLOWERS.length} 种`); for (const d of [0, 1, -1]) art.loadBig(i + d); }
 
 /* ---------- 色带：26 种花各裁一条，划到哪里就看哪一枝 ---------- */
 const strip = $('strip'), sg = strip.getContext('2d'), img = image('img/band.webp').then(i => { petals = i; stripKey = ''; }, () => {}); let stripKey = '', petals = null; // 每种花最干净的一小片花瓣，40×132 一格
@@ -142,14 +148,14 @@ async function go(v) {
   if (v === from) { if (v === 'shop' && mode !== 'row') toRow(); return; } going = true; keep(true);
   const b = $({ wrap: 'toWrite', write: 'toSend' }[from] ?? (mode === 'bunch' ? 'toWrap' : 'tip')), slow = setTimeout(() => b.id === 'tip' || flash(b, '马上就好', 0), 600); // 手机慢的时候，按下去也要有个回应
   try {
-    if (from === 'shop') { keepSay(); unselect(); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') { crinkle(.8, .1); if (pose && !never()) { const w = new Wrapping(styleOf()).finish(); w.slide = .5; art.drawBouquet(document.createElement('canvas').getContext('2d'), pose, alive(), { wr: w, paper: ses.paper, band: ses.ribbon, q: k * dpr, view: [x0, 0, x1, H] }); await settled(); } } }
+    if (from === 'shop') { keepSay(); unselect(true); closeLook(); ses.dur = Math.round(clock); await art.loadWraps(ses.paper, ses.ribbon); if (v !== 'send') { crinkle(.8, .1); if (pose && !never()) { const w = new Wrapping(styleOf()).finish(); w.slide = .5; art.drawBouquet(document.createElement('canvas').getContext('2d'), pose, alive(), { wr: w, paper: ses.paper, band: ses.ribbon, q: k * dpr, view: [x0, 0, x1, H] }); await settled(); } } }
     if (from === 'write') readCard(); if (from === 'send') { stopSound(); reel++; film = null; playing = false; }
     if (v === 'shop') { setMode('bunch'); view('shop'); refresh(); }
     if (v === 'wrap') { swatches('papers', art.PAPER_SET, 'paper', 'paperName'); swatches('ribbons', art.RIBBON_SET, 'ribbon', 'ribbonName'); view('wrap'); setTimeout(() => { for (const p in art.PAPER_SET) if (!art.PAPER_SET[p].old) art.loadWraps(p, ses.ribbon, true).catch(() => {}); }, 3600); } // 等这张包完再备别的，不抢
     if (v === 'write') { $('cardTo').textContent = ses.to ? `${ses.to}：` : ''; $('card').value = ses.card; $('from').value = ses.from; crinkle(.4, .05); view('write'); grow(); fitFrom(); Take.of(styleOf()).prepare().catch(() => {}); } // 影片里包装那几秒，写字的时候就先算着
     if (v === 'send') { ses.hide ??= defaultHidden(ses); hesList(); $('msg').textContent = ''; $('sendHead').textContent = `${ses.to || 'TA '}会收到这个。`; $('hesFor').textContent = named('给 TA 看哪些犹豫'); for (const f of ['export', 'sheet']) import(`./${f}.js`).catch(() => {}); $('share').textContent = canShare ? `发给${ses.to || ' TA'}` : `复制链接，发给${ses.to || ' TA'}`; stems = alive(); await preview(); if (film) { sheetBox(); film.draw(off.getContext('2d', { alpha: false }), filmT, {}); await settled(); for (const t of cues(film).slice(0, 4)) { dress(film, t); await settled(); } film.seen = film.cue = 1e3; filmLast = performance.now(); } fhNow = 0; view('send'); }
     clearTimeout(slow); unsay(b);
-  } catch (e) { console.warn(e); clearTimeout(slow); if (b.id === 'tip') b.textContent = '没有取到，再点一次。'; else flash(b, '没有取到，再点一次', 4000); } finally { going = false; }
+  } catch (e) { console.warn(e); clearTimeout(slow); if (cur() === 'shop') note(); if (b.id === 'tip') b.textContent = '没有取到，再点一次。'; else flash(b, '没有取到，再点一次', 4000); } finally { going = false; }
 }
 
 /* ---------- 留稿：挑到一半来电话、切去微信、刷新一下，花都还在。只存在自己这台手机上 ---------- */
@@ -192,11 +198,11 @@ cv.addEventListener('pointermove', e => {
   if (e.pointerId !== ptr) return; const [x, y] = toStage(e); if (cur() === 'gift') { if (tug) return pull(e); if (strum) tapGift(e, true); return; } if (wrapPtr === e.pointerId) return moveWrap(x, y); if (!drag || e.pointerId !== drag.id) return; poke(); const dx = x - drag.x0, dy = y - drag.y0;
   if (drag.mode === 'row?') {
     if (dy < -26 && -dy > Math.abs(dx) * 1.15) { const i = indexAt(drag.x0); if (full()) { drag.mode = 'off'; $('tip').textContent = `一束最多 ${S.MAX_STEMS} 枝。想换的话，先放回去一枝。`; return; } drag.mode = 'held'; target = i; const p = art.rowPose(i, pos, rowTop(), rowBottom()); held = { f: i, ...p, p0: { ...p }, dx: p.x - x, dy: p.y - y, from: 'row', t: clock, q: 0 }; document.body.classList.add('held'); ping(i, .28); }
-    else if (Math.abs(dx) > 14) drag.mode = 'row';
+    else if (Math.abs(dx) > 14) { drag.mode = 'row'; drag.x0 += Math.sign(dx) * 14; }
   }
-  if (drag.mode === 'stem?' && Math.hypot(dx, dy) > 16) { const s = drag.s, P = bunchP, q = art.poseIn(s); keepSay(); drag.mode = 'held'; held = { f: s.f, x: P.x + q.x * P.z, y: P.y + q.y * P.z, rot: q.rot, r: q.r * P.z, len: q.len * P.z, m: s.m, from: 'stem', s, t: clock, q: 1 }; held.dx = held.x - x; held.dy = held.y - y; s.out = true; unselect(); }
+  if (drag.mode === 'stem?' && Math.hypot(dx, dy) > 16) { const s = drag.s, P = bunchP, q = art.poseIn(s); keepSay(); drag.mode = 'held'; held = { f: s.f, x: P.x + q.x * P.z, y: P.y + q.y * P.z, rot: q.rot, r: q.r * P.z, len: q.len * P.z, m: s.m, from: 'stem', s, t: clock, q: 1 }; held.dx = held.x - x; held.dy = held.y - y; s.out = true; if (sel) { document.body.classList.add('held'); unselect(true); } }
   if (drag.mode === 'void' && Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 1.4) { drag = null; return toRow(); }
-  if (drag.mode === 'row') { target = clamp(drag.pos0 - dx / GAP * 1.18, -.3, LAST + .3); drag.v = lerp(drag.v, (x - drag.lx) / GAP, .4); drag.lx = x; }
+  if (drag.mode === 'row') { target = clamp(drag.pos0 - (x - drag.x0) / GAP * 1.18, -.3, LAST + .3); drag.v = lerp(drag.v, (x - drag.lx) / GAP, .4); drag.lx = x; }
   if (drag.mode === 'held') { drag.x = x; drag.y = y; drag.far = Math.max(drag.far, drag.y0 - y); if (held.from === 'row' && drag.far > 210 && mode === 'row') { closeLook(); setMode('bunch'); unselect(); } }
 });
 function release(e) {
@@ -267,22 +273,27 @@ async function warmUp() { // 进店以后趁空闲备好：先是眼前几枝花
 }
 /** 悄悄画一束，谁也看不见 */
 function dryRun(f) { const ls = [-.5, -.2, .1, .35, .6, -.35, 0, .25, -.65].map((a, i) => ({ s: 1e6 + i, f, a, R: 320 + i % 3 * 110, m: art.mirrorFor(f, a), p: i ? 1 : .9, from: { x: W / 2, y: H * .4, rot: 0, r: 200, len: 900, m: false } })); art.rehearse(art.fit(ls, false, wide() ? 110 : 150, (wide() ? H - 110 : footTop()) - 50, { max: 1.34 }), ls, { q: k * dpr, view: [x0, 0, x1, H] }); }
+/** 松了手：从手指那个速度接着走，越走越慢，正好停住，不冲过头 */
+function coast() {
+  const w = 14, y = pos - target; if (run * y < 0) run = clamp(run, -w * Math.abs(y), w * Math.abs(y)); const c = run + w * y, e = Math.exp(-w * dt); pos = target + (y + c * dt) * e; run = (run - w * c * dt) * e;
+  if (Math.abs(pos - target) < .00012 && Math.abs(run) < .004) { pos = target; run = 0; }
+}
 function shopFrame(now, t, v) {
   const shop = v === 'shop', ls = alive(), e0 = cam < .02, at = wide() ? { x: sideX() } : {}; art.ROW.cx = wide() ? sideX() : W / 2; art.ROW.left = wide() ? 2.6 : 1; if (shop && mode === 'row') drawStrip();
   if (shop) {
     warmUp(); const free = drag?.mode !== 'row' && !held, near = clamp(Math.round(target), 0, LAST); let gone = 0;
-    if (hop) { const h0 = hop.at(hop.q); hop.q = free ? Math.min(1, hop.q + dt / hop.s) : 1; gone = hop.at(hop.q) - h0; if (hop.q === 1) { pos = hop.b; hop = null; } }
-    else if (!(free && mode === 'row' && (hop = art.hopOf(pos, near, wide() ? 1 : 0)))) { const p0 = pos; pos = to(pos, target, drag?.mode === 'row' ? 26 : 9.5); if (Math.abs(pos - target) < .0008) pos = target; gone = pos - p0; }
+    if (hop) { const h0 = hop.at(hop.q); hop.q = free ? Math.min(1, hop.q + dt / hop.s) : 1; gone = hop.at(hop.q) - h0; if (hop.q === 1) { pos = hop.b; hop = null; run = 0; } }
+    else if (!(free && mode === 'row' && (hop = art.hopOf(pos, near, wide() ? 1 : 0)))) { const p0 = pos; if (drag?.mode === 'row') { pos = to(pos, target, 26); run = (pos - p0) / dt; } else coast(); gone = pos - p0; }
     peak = to(peak, hop ? target : pos, hop ? 13 : 30); vel = lerp(vel, gone / dt, .2); label(); enter = to(enter, 1, 2.6);
     const i = centre(), still = mode === 'row' && !hop && Math.abs(pos - i) < .12 && !held; if (still && i !== lookAt) { closeLook(); lookAt = i; lookFrom = clock; } else if (!still && lookAt >= 0 && i !== lookAt) closeLook(); if (still && clock - lookFrom > 300) art.handy(i, () => art.mirrorFor(i, spot(i).a), f => stems.some(s => s.f === f));
     if (mode === 'row') footTopRow = footTop(); if (!held) { const b = art.fit(ls, false, wide() ? 110 : 150, wide() ? H - 110 : (mode === 'bunch' ? footTop() : H - 660) - 50, { max: 1.34, ...at }); bunchP = e0 ? b : { x: b.x, y: to(bunchP.y, b.y, 5), z: to(bunchP.z, b.z, 5) }; }
   }
-  const camT = shop && mode !== 'bunch' ? 0 : 1; cam = to(cam, camT, 5.2); if (Math.abs(cam - camT) < .0015) cam = camT; grid = to(grid, shop && mode === 'all' ? 1 : 0, 4.6); if (grid < .002) grid = 0; if (grid > .998) grid = 1;
+  const camT = shop && mode !== 'bunch' ? 0 : 1; cam = clamp(camT, cam - dt / .76, cam + dt / .76); grid = to(grid, shop && mode === 'all' ? 1 : 0, 4.6); if (grid < .002) grid = 0; if (grid > .998) grid = 1;
   for (const s of stems) if (s.gone) s.p -= dt * 1.9; else if (s.p < 1) s.p = Math.min(1, s.p + dt * 1.02); if (stems.some(s => s.gone && s.p <= 0)) stems = stems.filter(s => !(s.gone && s.p <= 0)); const lift = rising(rise, sel?.s, 8);
   /* 一排花 */
   const e = ease(cam), dy = e * (H + 260) + (1 - ease(enter)) * 380, box = gridBox();
   if (e < .999 && shop) art.drawRow(cx, pos, rowTop(), rowBottom(), { hop, x0, x1, dy, grid, gridBox: box, tilt: clamp(vel * .012, -.07, .07), skip: held?.from === 'row' ? held.f : back ? back.f : mode === 'bunch' ? taken : -1, big: Math.abs(vel) < 9 });
-  if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawLying(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m, up: (1 - q) * .6 }); if (back.q >= 1) back = null; }
+  if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawLying(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m, up: (1 - q) * .6 * ease(back.up ?? 1) }); if (back.q >= 1) back = null; }
   /* 花束 */
   let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y + easeInOut(grid) * (wide() ? 760 : -520) }, bunchP, e);
   else if (wide()) P = art.fit(ls, ses.paper, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, ses.paper, 130, f - (vw < 380 ? Math.max(74, 42 / k) : 74), { max: 1 }) : art.fit(ls, ses.paper, 130, Math.max(f + 90, H * .36), { max: .8 }); }
@@ -291,14 +302,14 @@ function shopFrame(now, t, v) {
   wrapStep(v, stems, P, t); foldHint(v);
   const near = held && drag ? ease(art.seg(held.q, .72, .97)) : 0, hv = near > 0 ? { ...held.at, s: held.s?.s ?? nextId, vary: held.from === 'stem' ? 1 : near, f: held.f, m: held.m, x: (held.x - P.x) / P.z, y: (held.y - P.y) / P.z, rot: held.rot, r: held.r / P.z, len: (held.full ?? held.len) / P.z, bend: { d: held.b / P.z }, hz: held.hz, nd: held.nd, alpha: Math.min(1, near * 2) } : null;
   const took = art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: worn, band: ses.ribbon, lift, q: k * dpr, view: [x0, 0, x1, H], held: hv });
-  if (held && drag && !(took && near >= 1)) art.drawLying(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, up: .6, big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
+  if (held && drag && !(took && near >= 1)) art.drawLying(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, up: .6 * ease(held.up ?? 1), big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
   art.drawLight(cx, H, { x0, x1 });
 }
 
 /** 手里拎着的一枝：跟着手指走，花茎慢半拍，花头跟着点；到了花束上面，花茎自己对准扎口 */
 function carry() {
   held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); if (held.q > .995) held.q = 1; const q = ease(held.q), f = FLOWERS[held.f], pl = (held.at = fromPoint(drag.x + held.dx, drag.y + held.dy)), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.08, held.from === 'stem' ? 1 - Math.exp(-dt * 10) : q), full = lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q), ratio = Math.round(full * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0); held.hz = to(held.hz ?? 0, 120, 9);
-  const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; held.full = full * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
+  held.up = Math.min(1, (held.up ?? 0) + dt * 4); const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; held.full = full * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
   const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .042, -.18 * held.len, .18 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .62 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
 }
 

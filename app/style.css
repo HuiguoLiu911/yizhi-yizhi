@@ -66,7 +66,8 @@ body:is([data-view=shop],[data-view=wrap],[data-view=write],[data-view=send]) #s
 #shop .foot{transition:opacity .35s,visibility 0s .35s,bottom .25s;opacity:0;visibility:hidden}
 #shop .foot>*{pointer-events:inherit}
 body[data-view=shop][data-mode=row] #cap,body[data-view=shop][data-mode=all] #spread,body[data-view=shop][data-mode=bunch] #note{opacity:1;visibility:visible;transition:opacity .45s .3s,bottom .25s}
-body[data-mode=row].held #cap{opacity:0}
+body[data-mode=row].held #cap{opacity:0;transition:opacity .3s}
+body[data-view=shop][data-mode=bunch].held #note{opacity:0;transition:opacity .3s} /* 手里拎着花，字先收起来，放下了再出来 */
 #tip{transition:opacity .3s}body[data-mode=all] #tip,body[data-mode=bunch] #tip{opacity:0}
 #shop .foot button,#shop .foot input{pointer-events:auto}
 #fname{margin-bottom:2px}

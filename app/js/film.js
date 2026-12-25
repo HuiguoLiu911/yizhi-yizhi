@@ -125,9 +125,9 @@ export function buildFilm(ses) {
     text(c, `${when.day}，${when.time}`, X, H * .43, { size: 46, color: SOFT, alpha: show(T.date, T.pick + .15, .6) }); text(c, '从第一枝开始。', X, H * .43 + 84, { size: 96, alpha: show(T.date + .45, T.pick + .15, .6), lh: 1.3 });
     if (!intro) for (const a of acts) {
       if (t < a.txt[0] || t > a.txt[1]) continue; const alpha = ease(seg(t, a.txt[0], a.txt[0] + .3)) * (1 - ease(seg(t, a.txt[1] - .25, a.txt[1]))), up = (1 - easeOut(seg(t, a.txt[0], a.txt[0] + .6))) * 24;
-      if (a.say) { const o = { size: 100, font: FONT.hand, max: 940, lh: 1.24, even: true }, hh = text(c, a.say, 0, 0, { ...o, measure: true }); text(c, a.say, X, foot + 20 + up, { ...o, alpha, valign: 'bottom' }); text(c, FLOWERS[a.f].cn, X, foot - hh - 8 + up, { size: 42, color: SOFT, alpha, valign: 'bottom' }); }
+      if (a.say) { const o = { size: 100, font: FONT.hand, max: 940, lh: 1.24, even: true }, hh = text(c, a.say, 0, 0, { ...o, measure: true }); text(c, a.say, X, foot + 20, { ...o, alpha, valign: 'bottom', dy: up }); text(c, FLOWERS[a.f].cn, X, foot - hh - 8, { size: 42, color: SOFT, alpha, valign: 'bottom', dy: up }); }
       else if (a.k === 'put') text(c, FLOWERS[a.f].cn, X, foot, { size: 76, alpha, valign: 'bottom', lh: 1.3 });
-      else text(c, a.line, X, foot + up, { size: 60, alpha, valign: 'bottom', max: 930, lh: 1.45, even: true });
+      else text(c, a.line, X, foot, { size: 60, alpha, valign: 'bottom', dy: up, max: 930, lh: 1.45, even: true });
     }
     if (ses.card) { // 卡片：放到花旁边，字一个一个写上去
       const u = easeOut(seg(t, T.card, T.card + 1)), out = easeInOut(seg(t, T.tail - .1, T.tail + .9));

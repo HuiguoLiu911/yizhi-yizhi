@@ -340,7 +340,7 @@ export function drawBouquet(c, P, stems, { t = 0, sway = 0, wr = null, paper = '
     for (const v of hov) if (v.low < 1) drawLying(c, v.i, P.x + v.x * P.z, P.y + v.y * P.z, v.rot, { r: v.r * P.z, len: v.len * P.z, m: v.m, flip: v.flip ?? 1, alpha: (v.shade ?? v.alpha ?? 1) * (1 - v.low), up: v.up / TOP * .6, big: false, bend: v.bend?.R ? null : v.bend, body: false });
   }
   c.imageSmoothingQuality = 'high'; c.drawImage(layer, 0, 0, w, h, X, Y, DW, DH); top?.(c, X, Y, S);
-  for (const { s, b, a } of air) drawLying(c, s.f, b.x, b.y, b.rot, { r: b.r, len: b.len, m: b.m, flip: b.flip, alpha: a, up: .25 + Math.sin(b.e * Math.PI) * .6, big: b.e < .7, sh: b.sh });
+  for (const { s, b, a } of air) drawLying(c, s.f, b.x, b.y, b.rot, { r: b.r, len: b.len, m: b.m, flip: b.flip, alpha: a, up: .25 * (s.from.far ? 1 : ease(seg(s.p, 0, .2))) + Math.sin(b.e * Math.PI) * .6, big: b.e < .7, sh: b.sh });
   c.restore(); last = cast > 0 ? { w, h, z, ox: o.ox, oy: o.oy, lw: Math.round(w / z / 5), lh: Math.round(h / z / 5), n: stems.length, id: wid(wr) } : null; return !!pl;
 }
 
@@ -416,10 +416,10 @@ function balance(c, s, max) { // 短句折两行时，优先在标点处断开�
   return best ? best.l : L;
 }
 /** chars：只写前面这么多个字（卡片上一个一个写出来时用），排版按整段算，写的时候不会跳 */
-export function text(c, s, x, y, { size = 48, font = FONT.ui, color = INK, alpha = 1, align = 'left', max = 860, lh = 1.5, ls = 0, valign = 'top', weight = '', measure = false, even = false, chars = Infinity, hang = 0 } = {}) {
+export function text(c, s, x, y, { size = 48, font = FONT.ui, color = INK, alpha = 1, align = 'left', max = 860, lh = 1.5, ls = 0, valign = 'top', weight = '', measure = false, even = false, chars = Infinity, hang = 0, dy = 0 } = {}) { // dy：正在往下偏多少。浏览器画字只肯落在整像素上，慢慢挪的时候会一格一格地跳；歪一点点（看不出来）它就肯顺着走
   if (!s || (alpha <= 0 && !measure)) return 0; c.save(); c.font = `${weight} ${size}px ${font}`.trim(); c.fillStyle = color; c.globalAlpha *= alpha; c.textAlign = align; c.textBaseline = 'alphabetic'; if ('letterSpacing' in c) c.letterSpacing = `${ls}px`;
   const lines = align === 'center' || even ? balance(c, s, max) : wrapText(c, s, max), h = lines.length * size * lh; let yy = valign === 'middle' ? y - h / 2 : valign === 'bottom' ? y - h : y;
-  if (!measure) for (const l of lines) { if (chars <= 0) break; const g = [...l]; c.fillText(chars < g.length ? g.slice(0, chars).join('') : l, l === lines[0] ? x : x + hang, yy + size * (lh * .5 + .36)); chars -= g.length; yy += size * lh; } c.restore(); return h;
+  if (!measure) for (const l of lines) { if (chars <= 0) break; const g = [...l]; let by = yy + size * (lh * .5 + .36); if (dy > .004) { const q = c.getTransform(); c.setTransform(q.a, 6e-4, q.c, q.d, q.e, q.f); by = (Math.round(by * q.d + q.f) - q.f - 6e-4 * (x + 420)) / q.d + dy; } c.fillText(chars < g.length ? g.slice(0, chars).join('') : l, l === lines[0] ? x : x + hang, by); chars -= g.length; yy += size * lh; } c.restore(); return h;
 }
 export const loadCard = async () => (cardImg ??= await load('card'));
 /** 一张真的卡片：棉纸、直边、薄薄的厚度和影子。inner 里的原点在卡片中心 */

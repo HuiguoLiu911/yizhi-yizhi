@@ -1,11 +1,15 @@
 // 每种花一个音，挑花的先后就是旋律。声音全部现场合成，没有用任何现成音乐。
+import { atOnce, quiet, slowly } from './idle.js';
 const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86]; // D 大调五声
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 export const tune = m => SCALE.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 
 const ROOM = {}; // 屋子的回声算一遍就留着：每放一次影片都重算的话，画面会顿一下
+function* echo(n) { if (ROOM[n]) return ROOM[n]; const D = []; for (const ch of [0, 1]) { const d = new Float32Array(n); let lp = 0, seed = 7 + ch * 91; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; const x = seed / 1073741824 - 1, u = i / n; lp += (x - lp) * (.5 - .38 * u); d[i] = lp * Math.pow(1 - u, 3.2); if (i % 2048 === 0) yield; } D.push(d); } return (ROOM[n] ??= D); }
+/** 趁空闲先算好：第一下点下去就要出声，不能让那一下顿住 */
+export const readyRoom = async (...rates) => { for (const r of rates) { await slowly(echo(Math.floor(r * 3.2))); for (const d of [.75, .4, 1.5, .9, .35, .8, .5]) { await quiet(); creased(new OfflineAudioContext(1, 1, r), d); } } };
 function room(ctx, sec = 3.2) {
-  const n = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, n, ctx.sampleRate), D = (ROOM[n] ??= [0, 1].map(ch => { const d = new Float32Array(n); let lp = 0, seed = 7 + ch * 91; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; const x = seed / 1073741824 - 1, u = i / n; lp += (x - lp) * (.5 - .38 * u); d[i] = lp * Math.pow(1 - u, 3.2); } return d; })); D.forEach((d, ch) => buf.getChannelData(ch).set(d));
+  const n = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, n, ctx.sampleRate), D = atOnce(echo(n)); D.forEach((d, ch) => buf.getChannelData(ch).set(d));
   const c = ctx.createConvolver(); c.buffer = buf; return c;
 }
 export function makeBus(ctx, out = ctx.destination) {
@@ -39,11 +43,16 @@ function pad(ctx, bus, t, notes, dur, vel) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + dur * .42); g.gain.linearRampToValueAtTime(0, t + dur * 1.25);
   notes.forEach((m, i) => [-5, 5].forEach(det => { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = hz(m); o.detune.value = det + i; const og = ctx.createGain(); og.gain.value = .16; o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur * 1.3); })); lp.connect(g); g.connect(bus);
 }
-export function rustle(ctx, bus, t, dur = .8, vel = .1) { // 包花纸：一粒一粒的折痕声，中间密两头稀
-  const sr = ctx.sampleRate, n = Math.floor(sr * dur), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); let s = 4099 + Math.floor(dur * 991); const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const CREASE = new Map();
+/** 包花纸：一粒一粒的折痕声，中间密两头稀。同样长的只算一次 */
+function creased(ctx, dur) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * dur), id = `${sr}|${n}`; if (CREASE.has(id)) return CREASE.get(id); const b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); let s = 4099 + Math.floor(dur * 991); const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 64; i++) { const u = (R() + R()) / 2, at = Math.floor(u * (n - 900)), len = 30 + Math.floor(R() * R() * 620), a = Math.pow(R(), 2.2) * (.35 + Math.sin(Math.PI * u)), f = .25 + R() * .6; let lp = 0, w = 0; for (let k = 0; k < len; k++) { lp += (R() * 2 - 1 - lp) * f; w = lp * a * Math.exp(-k / len * 4.5); d[at + k] += w; } }
   let hush = 0; for (let i = 0; i < n; i++) { hush += (R() * 2 - 1 - hush) * .22; d[i] += hush * .02 * Math.sin(Math.PI * i / n); }
-  const o = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain(); o.buffer = b; hp.type = 'highpass'; hp.frequency.value = 700; g.gain.value = vel * 4.2; o.connect(hp); hp.connect(g); g.connect(bus); o.start(t);
+  CREASE.set(id, b); return b;
+}
+export function rustle(ctx, bus, t, dur = .8, vel = .1) {
+  const o = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain(); o.buffer = creased(ctx, dur); hp.type = 'highpass'; hp.frequency.value = 700; g.gain.value = vel * 4.2; o.connect(hp); hp.connect(g); g.connect(bus); o.start(t);
 }
 const CH = [[50, 57, 66, 69], [47, 54, 62, 69], [43, 50, 59, 66], [45, 52, 59, 64]]; // D – Bm7 – Gmaj7 – A6
 

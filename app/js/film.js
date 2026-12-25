@@ -42,7 +42,7 @@ export function buildFilm(ses) {
 
   /* ---- 排时间 ---- */
   const N = st.count, quiet = acts.filter(a => a.k === 'put' && !a.say).length, pace = clamp(5 / Math.max(5, quiet), .5, 1), notes = [];
-  const T = { rew: 2.3 }; T.out = T.rew + 1.4; T.date = T.out + 1.6; // 倒放：先松丝带、拆纸，纸摊开了（out）花才一枝枝退回去，不然花茎会从纸里穿出来。别太急，急了看着像闪
+  const T = { rew: 2.3 }; T.out = T.rew + 1.4; T.date = T.out + 2.2; // 倒放：先松丝带、拆纸，纸摊开了（out）花才一枝枝退回去，不然花茎会从纸里穿出来。别太急，急了看着像闪
   T.pick = T.date + 2.5;
   const cams = [], slides = []; let t = T.pick, cam = 1, pos = acts[0]?.f ?? 0;
   const toBunch = () => { if (cam === 0) { cams.push({ t0: t, t1: t + .8, a: 0, b: 1 }); cam = 1; t += .4; } };
@@ -65,7 +65,7 @@ export function buildFilm(ses) {
   const style = art.PAPER_SET[ses.paper].style, bare = style === 'bare', snug = art.snug(ses.paper), take = Take.of(style), P0 = ses.paper;
   toBunch(); T.wrap = t + .75; T.ribbon = T.wrap + (bare ? .1 : TIE) / SP; T.hero = T.ribbon + 1.9;
   const tune = notes.map(n => n.m).slice(0, 24); // 挑花的顺序就是旋律：开场倒着弹一遍，扎好以后再正着弹一遍
-  tune.slice().reverse().forEach((m, i, l) => notes.push({ t: T.out + i * 1.6 / l.length, m, v: .2 + .1 * Math.sin(i), p: Math.sin(i * 2) * .5 }));
+  tune.slice().reverse().forEach((m, i, l) => notes.push({ t: T.out + i * 2 / l.length, m, v: .2 + .1 * Math.sin(i), p: Math.sin(i * 2) * .5 }));
   tune.forEach((m, i, l) => notes.push({ t: T.ribbon + .5 + i * lerp(.3, .17, clamp(l.length / 18)), m, v: .4 + .12 * Math.sin(i * 1.3), p: Math.sin(i) * .4 }));
   [50, 62, 69, 78].forEach((m, i) => notes.push({ t: .15 + i * .16, m, v: .42 - i * .04 }));
   const n = [...ses.card].length; T.card = T.hero + 1.7; T.write = T.card + .95; T.tail = ses.card ? T.write + n * .055 + 1.9 + n * .055 : T.card; T.end = T.tail + 5.2;
@@ -100,8 +100,8 @@ export function buildFilm(ses) {
     /* 花束里此刻有哪些花 */
     const stems = []; let wt = -1, P;
     if (intro) {
-      const k = 1.5 / Math.max(1, N); wt = t < T.rew ? LONG : lerp(LONG, 2.9, seg(t, T.rew, T.rew + .42)) - 2.9 * seg(t, T.rew + .42, T.rew + 1.9); P = art.mixPose(HERO(H, wide), bunch, easeInOut(seg(t, T.rew, T.rew + 2)));
-      all.forEach((s, i) => { const o = T.out + (N - 1 - i) * k, p = 1 - seg(t, o, o + .85); if (p > 0) stems.push({ ...s, p, from: { far: true, x: W / 2 + Math.sin(i * 2.4) * 620, y: H + 760, rot: Math.sin(i * 1.7) * .5, r: FLOWERS[s.f].size * 2, len: FLOWERS[s.f].size * 9, m: s.m } }); });
+      const k = 2 / Math.max(1, N); wt = t < T.rew ? LONG : lerp(LONG, 2.9, seg(t, T.rew, T.rew + .42)) - 2.9 * seg(t, T.rew + .42, T.rew + 1.9); P = art.mixPose(HERO(H, wide), bunch, easeInOut(seg(t, T.rew, T.rew + 2)));
+      all.forEach((s, i) => { const o = T.out + (N - 1 - i) * k, p = 1 - seg(t, o, o + .95); if (p > 0) stems.push({ ...s, p, from: { far: true, x: W / 2 + Math.sin(i * 2.4) * 620, y: H + 760, rot: Math.sin(i * 1.7) * .5, r: FLOWERS[s.f].size * 2, len: FLOWERS[s.f].size * 9, m: s.m } }); });
     } else {
       const grown = acts.reduce((n, a) => n + (a.k === 'put' ? ease(seg(t, a.take, a.take + 1.4)) : 0), 0), near = lerp(1.34, 1, ease(clamp((grown - 1) / Math.max(4, Math.min(9, N - 1)))));
       let back = 1.34; for (const a of acts) if (a.st && t >= a.take && (a.k === 'put' || t < a.t1)) { const top = art.headAt(spot(a))[1] + art.topOf(FLOWERS[a.f]); back = Math.min(back, lerp(1.34, (bunch.y - 60) / (top * bunch.z), ease(seg(t, a.take, a.take + .8)))); } // 高的花放进来，镜头就退一点
@@ -158,5 +158,6 @@ export function buildFilm(ses) {
   let rest = null, here = false; const later = () => (rest ??= Promise.all([art.loadFlowers(), art.loadCard(), ...near.map(art.loadBig), ...acts.filter(a => a.st).map(a => art.loadSide(a.f, a.st.m))]).then(() => { here = true; }, e => { rest = null; throw e; }));
   const ready = () => soon().then(() => { later().catch(() => {}); }); // 先够画出花束就行；店里其余的花、包装那几秒，趁看的时候接着备
   const full = () => soon().then(later).then(() => take.prepare(true)); // 要放、要存之前，全部备好
-  return { T, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, full, set: () => here && !!take.f, title, sign, mat, stay, head, words };
+  const cast = [...new Set([...all.map(s => s.f + '|' + +!!s.m), ...acts.map(a => a.f + '|')])].filter(k => !k.startsWith('undefined')).map(k => { const [f, m] = k.split('|'); return [+f, m === '' ? undefined : m === '1']; });
+  return { T, cast, dur: T.end, draw, score, acts, stats: st, pick, frame, ready, full, set: () => here && !!take.f, title, sign, mat, stay, head, words };
 }

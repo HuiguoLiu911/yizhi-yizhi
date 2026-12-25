@@ -73,11 +73,13 @@ function spread(corners, S, n, L, D3) {
 export function unroll(sh, q, out, lay = 0, more = null) {
   const { n, kap, h, m } = sh, K = more ? i => kap[i] * q(i) + more(i) : i => kap[i] * q(i); let d = sh.D0[Math.min(m, n - 1)], t = sh.T;
   if (lay > 0) { const f = unit([d[0], d[1], lerp(d[2], -.055, lay)]); let u = [t[0], t[1], t[2] * (1 - lay)]; const w = dot(u, f); u = unit([u[0] - f[0] * w, u[1] - f[1] * w, u[2] - f[2] * w]); d = f; t = u; }
-  const put = (i, d, t) => { const nn = cross(d, t), k = i * 3; out.D[k] = d[0]; out.D[k + 1] = d[1]; out.D[k + 2] = d[2]; out.N[k] = nn[0]; out.N[k + 1] = nn[1]; out.N[k + 2] = nn[2]; };
-  const go = (d, t, x) => { const c = Math.cos(x), s = Math.sin(x); return [[d[0] * c + t[0] * s, d[1] * c + t[1] * s, d[2] * c + t[2] * s], [t[0] * c - d[0] * s, t[1] * c - d[1] * s, t[2] * c - d[2] * s]]; };
-  const turn = (d, t, a) => { const c = Math.cos(a), s = Math.sin(a), b = cross(d, t); return [t[0] * c + b[0] * s, t[1] * c + b[1] * s, t[2] * c + b[2] * s]; };
-  let a = d, b = t; put(m, a, b); for (let i = m; i < n; i++) { [a, b] = go(a, b, h[i]); if (i + 1 < n) { const g = K(i + 1); put(i + 1, a, turn(a, b, g * .5)); b = turn(a, b, g); } else put(i + 1, a, b); }
-  a = d; b = t; for (let i = m; i > 0; i--) { b = turn(a, b, -K(i)); [a, b] = go(a, b, -h[i - 1]); put(i - 1, a, b); }
+  const { D, N: Q } = out; let ax, ay, az, bx, by, bz; // 每一帧要还原十几张纸，用一个个数算，不现造数组
+  const start = () => { [ax, ay, az] = d; [bx, by, bz] = t; };
+  const put = (i, x, y, z) => { const k = i * 3; D[k] = ax; D[k + 1] = ay; D[k + 2] = az; Q[k] = ay * z - az * y; Q[k + 1] = az * x - ax * z; Q[k + 2] = ax * y - ay * x; };
+  const go = r => { const c = Math.cos(r), s = Math.sin(r), x = ax, y = ay, z = az; ax = x * c + bx * s; ay = y * c + by * s; az = z * c + bz * s; bx = bx * c - x * s; by = by * c - y * s; bz = bz * c - z * s; };
+  const turn = (r, i = -1) => { const c = Math.cos(r), s = Math.sin(r), x = bx * c + (ay * bz - az * by) * s, y = by * c + (az * bx - ax * bz) * s, z = bz * c + (ax * by - ay * bx) * s; if (i >= 0) put(i, x, y, z); else { bx = x; by = y; bz = z; } };
+  start(); put(m, bx, by, bz); for (let i = m; i < n; i++) { go(h[i]); if (i + 1 < n) { const g = K(i + 1); turn(g * .5, i + 1); turn(g); } else put(i + 1, bx, by, bz); }
+  start(); for (let i = m; i > 0; i--) { turn(-K(i)); go(-h[i - 1]); put(i - 1, bx, by, bz); }
   return out;
 }
 /** 同一张纸换一个姿势，每一点要弯多少。pts 是另一条截面，按同样的长短取点 */
@@ -90,12 +92,12 @@ export function posed(sh, pts) {
 function dents(o, S) {
   const q = rng(o.seed || 1), F = [], C = [], g = o.gather ?? 0;
   for (let i = 0; i < (o.folds ?? 0); i++) F.push({ s: S * (i + .2 + q() * .6) / o.folds, w: .035 + q() * .05, l: 1.1 + q() * 1.9, h: (.35 + q() * .65) * (q() < .5 ? -1 : 1), k: (q() - .5) * .10 });
-  for (let i = 0; i < (o.creases ?? 0); i++) { const s = q() * S, r = 1.2 + q() * 4.6; C.push({ x: r * Math.sin(s - S / 2), y: r * Math.cos(s - S / 2), a: q() * Math.PI, l: .5 + q() * 1.6, h: (.012 + q() * .03) * (q() < .5 ? -1 : 1), w: .16 + q() * .35 }); }
+  for (let i = 0; i < (o.creases ?? 0); i++) { const s = q() * S, r = 1.2 + q() * 4.6; const a = q() * Math.PI; C.push({ x: r * Math.sin(s - S / 2), y: r * Math.cos(s - S / 2), c: Math.cos(a), s: Math.sin(a), l: .5 + q() * 1.6, h: (.012 + q() * .03) * (q() < .5 ? -1 : 1), w: .16 + q() * .35 }); }
   const lx = o.curl ?? 0, wv = [0, 1, 2].map(() => [1.5 + q() * 3.5, q() * 6, .4 + q() * .6]);
   return (s, r, R) => {
-    let d = 0; for (const f of F) { const x = (s - f.s) / f.w + f.k * r, e = Math.exp(-(((r - .5) / f.l) ** 2)); if (Math.abs(x) < 3) d += g * f.h * e * (1 - Math.sqrt(x * x + .02)) * Math.exp(-x * x * .35); }
+    let d = 0; for (const f of F) { const x = (s - f.s) / f.w + f.k * r; if (Math.abs(x) < 3) d += g * f.h * Math.exp(-(((r - .5) / f.l) ** 2)) * (1 - Math.sqrt(x * x + .02)) * Math.exp(-x * x * .35); }
     const X = r * Math.sin(s - S / 2), Y = r * Math.cos(s - S / 2);
-    for (const c of C) { const u = (X - c.x) * Math.cos(c.a) + (Y - c.y) * Math.sin(c.a), v = -(X - c.x) * Math.sin(c.a) + (Y - c.y) * Math.cos(c.a), e = Math.exp(-((v / c.l) ** 4)) * sm(r, .7, 1.6); if (e > .01) d += c.h * (o.crisp ?? 1) * e * Math.exp(-Math.abs(u) / c.w); }
+    const far = sm(r, .7, 1.6); if (far > .01) for (const c of C) { const v = -(X - c.x) * c.s + (Y - c.y) * c.c; if (Math.abs(v) > c.l * 1.48) continue; const u = (X - c.x) * c.c + (Y - c.y) * c.s, e = Math.exp(-((v / c.l) ** 4)) * far; if (e > .01) d += c.h * (o.crisp ?? 1) * e * Math.exp(-Math.abs(u) / c.w); }
     const v = r / R; if (lx) d += lx * sm(v, .62, 1) ** 2 * (1 + .35 * wv.reduce((t, [w, p, a]) => t + a * Math.sin(s * w + p), 0)); // 纸边往外翻一点
     if (o.lipAt) d -= o.lipAt(s) * sm(v, .45, 1) ** 2;
     if (o.soft) d += o.soft * sm(r, 1, 3) * wv.reduce((t, [w, p, a], i) => t + a * Math.sin(X * w * .55 + Y * (i - 1) * .7 + p), 0);
@@ -106,8 +108,9 @@ function dents(o, S) {
 
 /* ---------- 两种包法。face：1 正面色朝外，2 反面色朝外，0 雪梨纸 ---------- */
 const flapL = (n, k = 1, dz = 0) => hug(-.10, -3.74, .74 * k, .26 * k, .20 + dz, .012, 7), flapR = (n, k = 1, dz = 0) => hug(.10, 3.62, .77 * k, .30 * k, .225 + dz, .012, 9);
-export function build(style, n = N) {
-  const S = {}, add = o => S[o.name] = sheet({ n, flip: o.flap === 'R' ? 1 : -1, ...o });
+/** 一种包法有哪几张纸：[名字, 去算这一张]。分开算，备料的时候好歇口气 */
+export function parts(style, n = N) {
+  const S = [], add = o => S.push([o.name, () => sheet({ n, flip: o.flap === 'R' ? 1 : -1, ...o })]);
   if (style === 'layer') {
     // 后面三张：角错开，像扇子一样打开
     add({ name: 'b0', kind: 'back', face: 2, curve: bent([[-.70, -.02], [-.36, -.13], ...knife(-.20, -.14, .07, 1), [.10, -.15, .1], ...knife(.34, -.14, .07, -1), [.52, -.12], [.74, -.02]]), poly: [[0, 5.9], [.22, 7.15], [.50, 7.55], [.80, 7.05], [1, 5.6]], z0: -.26, seed: 3, creases: 9, curl: .05, soft: .02 });

@@ -5,7 +5,8 @@ import { C, TOP, Field, bow } from './wrapsim.js';
 import { WrapGL, lin } from './wrapgl.js';
 import { REST } from './wraprest.js';
 import * as curl from './curl.js';
-import { image as pull } from './pull.js';
+import { pixels } from './pull.js';
+import { hurry, quiet, slowly } from './idle.js';
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, ease = t => { t = clamp(t); return t * t * (3 - 2 * t); }, seg = (t, a, b) => clamp((t - a) / (b - a)), out = t => 1 - (1 - clamp(t)) ** 3;
 const DT = 1 / 120, WS = 1.2;
 export const LONG = 4.6; // 从铺纸到丝带落定，一共几秒
@@ -14,38 +15,42 @@ export const TIE = 2.0; // 第几秒开始系丝带
 
 /* ---------- 画的那一头：只有一份 ---------- */
 let gl = null, dead = false, lost = 0, lostAt = 0; const FILE = {}, FIELD = {}, READY = {};
-const image = u => pull(new URL(`../img/wrap/${u}.webp`, import.meta.url).href);
+const image = u => pixels(new URL(`../img/wrap/${u}.webp`, import.meta.url).href);
 let CELLS = null;
 export function engine() { if (gl || dead) return gl; try { gl = new WrapGL(); gl.cv.addEventListener('webglcontextlost', () => { const had = Object.keys(FILE); gl = null; lost = Date.now() - lostAt < 6e4 ? lost + 1 : 1; lostAt = Date.now(); dead = lost > 3; for (const k of had) { delete FILE[k]; delete READY[k]; } if (!dead) setTimeout(() => had.forEach(k => load(k).catch(() => {})), 300); }); /* 手机切到后台，显卡可能把东西收走：回来重新备一份 */ } catch (e) { console.warn('没有 WebGL2，用备用的图', e.message); dead = true; } return gl; }
 /** 这种包法现在能不能画；不能的话，是一直不能还是还在备 */
 export const ready = style => !!(gl && READY[style] && !gl.gl.isContextLost()), never = () => dead;
-/** 备好一种包法要用的东西 */
-export const load = style => (FILE[style] ??= (async () => {
+/** 备好一种包法要用的东西。easy：还没人等着用，趁空闲慢慢备 */
+export const load = (style, easy = false) => (easy ? make(style) : hurry(() => make(style)));
+const make = style => (FILE[style] ??= (async () => {
   const g = engine(); if (!g) return false; await g.compiled(); const jobs = [image('fold').then(i => (g.fold ??= g.tex(i, true)))]; g.light ??= {};
   if (style !== 'bare') { CELLS ??= (await import('./wrapcells.js')).CELLS; jobs.push(image(`light-${style}`).then(i => (g.light[style] ??= g.tex(i)))); if (style === 'curl') jobs.push(g.whiten(), image('grain-crinkle').then(i => (g.crinkle ??= g.tex(i, true)))); await g.soon(style); }
-  await Promise.all(jobs); await new Promise(r => setTimeout(r)); field(style); if (g !== gl) return load(style); READY[style] = true; await rehearse(style, g); return true;
+  await Promise.all(jobs); await slowly(field(style, g)); if (g !== gl) return load(style); READY[style] = true; await rehearse(style, g); return true;
 })().catch(e => { FILE[style] = null; if (gl?.gl.isContextLost?.() || !/着色器/.test(e.message)) throw e; console.warn(e.message); gl = null; dead = true; return false; }));
 /** 先在角落里悄悄画一遍，画布也先开到这块屏幕要的大小。显卡第一次画要顿一下，别让它顿在纸正铺进来的时候 */
 async function rehearse(style, g) {
-  const w = new Wrapping(style).finish(), c = lin('#cccccc'), o = { w: 64, h: 64, z: .05, ox: 32, oy: 40, paper: { a: c, b: c, tis: c, grain: 0 }, ribbon: c };
+  await quiet(); const w = new Wrapping(style).finish(), c = lin('#cccccc'), o = { w: 64, h: 64, z: .05, ox: 32, oy: 40, paper: { a: c, b: c, tis: c, grain: 0 }, ribbon: c };
   const d = Math.min(3, globalThis.devicePixelRatio || 1); g.room(Math.min(1536, innerWidth * d * 1.2), Math.min(2304, innerHeight * d * 1.02));
-  for (const [pass, take] of [[0], [1], [0, true], [1, true]]) { await new Promise(r => setTimeout(r, 30)); if (g !== gl) return; w.take = take; w.draw(pass, o); }
+  for (const [pass, take] of [[0], [1], [0, true], [1, true]]) { await quiet(); if (g !== gl) return; w.take = take; w.draw(pass, o); }
 }
 /** 包好以后表面有多高，丝带搭在上面 */
-function field(style) {
-  if (FIELD[style]) return FIELD[style]; const F = new Field();
-  if (style === 'bare') { for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) { const X = x * F.c + F.x0, Y = y * F.c + F.y0, w = .34 + .20 * Math.max(0, -Y - .3) + .4 * Math.max(0, Y), h = Math.max(T0, lerp(.30, -.22, clamp(-Y / 2.4))); if (Math.abs(X) < w) F.z[y * F.w + x] = Math.max(T0, h * Math.sqrt(1 - (X / w) ** 2) + T0 * (1 - Math.sqrt(1 - (X / w) ** 2))); } F.smooth(1); }
-  else { for (const s of gl.style(style).list) F.add(solid(s, () => 1, 0, 22, 0, true), N + 1, WS); F.smooth(2); }
-  return (FIELD[style] = F);
+function* field(style, g) {
+  if (FIELD[style]) return; const F = new Field();
+  if (style === 'bare') { for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) { const X = x * F.c + F.x0, Y = y * F.c + F.y0, w = .34 + .20 * Math.max(0, -Y - .3) + .4 * Math.max(0, Y), h = Math.max(T0, lerp(.30, -.22, clamp(-Y / 2.4))); if (Math.abs(X) < w) F.z[y * F.w + x] = Math.max(T0, h * Math.sqrt(1 - (X / w) ** 2) + T0 * (1 - Math.sqrt(1 - (X / w) ** 2))); } yield* F.smooth(1); }
+  else { for (const s of g.style(style).list) { yield; yield* F.add(solid(s, () => 1, 0, 22, 0, true), N + 1, WS); } yield* F.smooth(2); }
+  FIELD[style] = F;
 }
 const groupOf = s => s.name === 'k1' ? 'K' : s.kind === 'back' ? 'B' : s.kind === 'skirt' ? 'S' : s.name === 'tb' ? 'B' : s.flap;
 const GO = [0, .035, .08, .17, .28, .39, .52, .65, .77, .89, 1], went = u => { const i = Math.min(9, u * 10 | 0); return lerp(GO[i], GO[i + 1], u * 10 - i); }, bentAt = f => { let i = 0; while (i < 9 && GO[i + 1] < f) i++; return clamp((i + (f - GO[i]) / (GO[i + 1] - GO[i])) / 10); }; // 弯了几成 ↔ 纸角走了多远：纸角要跟着手指
 const SPRING = [[17, .55], [11.5, .38], [7.6, .25]]; // 纸根、纸中间、纸角：越往外越慢、越晃
 
 /** 卷边那张纸自带白绳，别的都是缎带。会动的那几条，按固定的先后 */
-const corded = style => style === 'curl', tied = style => (corded(style) ? curl.cord() : bow()), LOOSE = { cord: ['a', 'b', 'c', 'd'], bow: ['a', 'b', 'l', 'r'] }, loose = b => (b.c ? LOOSE.cord : LOOSE.bow);
+const corded = style => style === 'curl', LOOSE = { cord: ['a', 'b', 'c', 'd'], bow: ['a', 'b', 'l', 'r'] }, loose = b => (b.c ? LOOSE.cord : LOOSE.bow);
 
 let ids = 0;
+/** 系好的绳结算一次就留着，要用的时候照样子复制一份：现算的话，正要系上的那一下会顿 */
+const KNOT = {}, twin = s => { if (s.still) return s; const o = Object.assign(Object.create(Object.getPrototypeOf(s)), s); for (const k in o) if (ArrayBuffer.isView(o[k])) o[k] = o[k].slice(); return o; }, tied = style => Object.fromEntries(Object.entries((KNOT[corded(style)] ??= corded(style) ? curl.cord() : bow())).map(([k, s]) => [k, twin(s)]));
+
 export class Wrapping {
   constructor(style = 'layer') { this.id = ++ids; this.near = [0, 0]; this.on = () => {}; this.byHand = false; this.idle = 0; this.wait = 3.4; this.off = 0; this.g = {}; for (const k of 'LRKBS') this.g[k] = { x: 0, a: 0, b: 0, t: 1, d: 1, s: [0, 0, 0], v: [0, 0, 0] }; this.slide = 0; this.tau = -1; this.sig = -1; this.acc = 0; this.rev = 0; this.hot = 9; this.still = 0; this.grab = null; this.tail = [...TL]; this.loops = [1, 1]; this.setStyle(style); }
   setStyle(style) { this.style = style; this.rev++; this.hot = 1; }

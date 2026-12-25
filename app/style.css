@@ -1,9 +1,9 @@
 /* 字直接印在台面上：没有卡片、没有投影、没有圆角。只有一个实心的墨色按钮 */
-:root{--ground:#c6c0cb;--ink:#24261f;--paper:#f7f4ec;--soft:rgba(36,38,31,.88);--hair:rgba(36,38,31,.34);
+:root{--ink:#24261f;--paper:#f7f4ec;--soft:rgba(36,38,31,.88);--hair:rgba(36,38,31,.34);
   --ui:Neo,"PingFang SC","Microsoft YaHei UI",sans-serif;--hand:"Long Cang",Neo,"KaiTi",serif;
   --ox:0px;--sw:100vw;--kb:0px;--pad:26px;--safe:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;margin:0}
-html,body{height:100%;background:var(--ground);color:var(--ink);overflow:hidden;overscroll-behavior:none}
+html,body{height:100%;background:var(--ground,#c3bdc8);color:var(--ink);overflow:hidden;overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:400 16px/1.6 var(--ui);-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;font-synthesis:none}
 #stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 input,textarea,#msg{-webkit-user-select:text;user-select:text}
@@ -88,12 +88,11 @@ legend{padding:0;color:var(--soft)}legend b{font-weight:400;color:var(--ink);mar
 .sw{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px;margin-top:8px}
 .sw label{position:relative;cursor:pointer;padding-bottom:9px}
 .sw input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.sw i{display:block;height:56px;background-size:cover;background-position:50% 50%;box-shadow:1px 2px 3px #2e263440,3px 7px 14px #2e26342e;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.sw i{display:block;height:56px;background-size:cover;box-shadow:1px 2px 3px #2e263440,3px 7px 14px #2e26342e;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 #ribbons i{height:28px;background-position:center;background-size:100% auto}
 .sw label::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s}
 .sw label:has(:checked)::after{transform:none}
 .sw label:has(:checked) i{transform:translateY(-3px)}
-.sw [value=bare]+i{background-position:50% 9%}
 fieldset .sw{transition:opacity .3s}
 fieldset:disabled .sw{opacity:.3;pointer-events:none} /* 卷边白纸自带绳子，丝带用不上 */
 fieldset:disabled .sw label:has(:checked)::after{transform:scaleX(0)}

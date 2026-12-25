@@ -39,7 +39,7 @@ void main(){ bool outer=gl_FrontFacing==(uFF>0.); if(uPass==0&&outer) discard; i
  float g=noise(vF*92.)*.6+noise(vF*210.)*.4;
  col*=.965+.07*g;
  float ndl=dot(n2,SUN), sh=shade(vP,n,.0085); float L=.40+.16*n2.z+max(ndl,0.)*1.02*sh+max(-ndl,0.)*.16; vec3 tone=vec3(1.);
- { vec4 cd=outer?uCell:uCell2,ci=outer?uCellI:uCellI2; if(cd.z>0.){ float nd=max(dot(n,SUN),0.),dn=dot(n2-n,vec3(-.42,.62,.40)),D0=at2(cd)*.95,D=D0*clamp(1.+((max(ndl,0.)-nd)/(nd+.42)+.45*dn)*smoothstep(.02,.60,D0),.5,1.6)*mix(.34,1.,sh),I=max(at2(ci)*1.40,.50*(1.-smoothstep(.55,1.45,vV*vR)))*(1.+.75*dn)*mix(.80,1.,sh); vec3 H=normalize(SUN+vec3(0.,0.,1.)); float sp=pow(max(dot(n2,H),0.),26.)*.10*min(D*1.6,1.); float B=D+I; L=mix(L,B+sp,uSet); tone=mix(vec3(1.),(vec3(1.03,1.,.965)*D+vec3(.985,.99,1.02)*I)/max(B,.001),uSet); } }
+ { vec4 cd=outer?uCell:uCell2,ci=outer?uCellI:uCellI2; if(cd.z>0.){ float nd=max(dot(n,SUN),0.),dn=dot(n2-n,vec3(-.42,.62,.40)),D0=at2(cd)*.95,D=D0*clamp(1.+((max(ndl,0.)-nd)/(nd+.42)+.45*dn)*smoothstep(.02,.60,D0),.5,1.6)*mix(.34,1.,sh),I=max(at2(ci)*1.24,.50*(1.-smoothstep(.55,1.45,vV*vR)))*(1.+.75*dn)*mix(.80,1.,sh); vec3 H=normalize(SUN+vec3(0.,0.,1.)); float sp=pow(max(dot(n2,H),0.),26.)*.10*min(D*1.6,1.); float B=D+I; L=mix(L,B+sp,uSet); tone=mix(vec3(1.),(vec3(1.03,1.,.965)*D+vec3(.985,.99,1.02)*I)/max(B,.001),uSet); } }
  if(uPass==1&&vP.y<0.) L=max(L,outer?.56:.62); /* 下摆的褶子叠在一起，缝里看得到纸的背面，不是一条黑口子 */ L*=1.+.16*smoothstep(.030,.0,edge); L=curve(L);
  o=vec4(enc(col*L*tone)*uFade,uFade); }`;
 const RV = LIB + `
@@ -84,7 +84,7 @@ const O = [0, 0, 0, 0], CORD = [.918, .870, .787]; // 绳子的颜色：很浅�
 /** 和 wrapgl.js 的 draw 是一回事，只是这张纸前后是连着的一整张，光也分成直射和漫射两份 */
 export function paint(G, pass, o) {
   const { gl, cv, white: [pp, rp] } = G, { w, h, z, ox, oy, st, ws, mat, fade, ribs, atlas, cells, set } = o;
-  G.room(w, h); if (st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.W, st.list.length * 2, gl.RGBA, gl.FLOAT, st.data); st.dirty = false; o.shadow = true; }
+  if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); } if (st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.W, st.list.length * 2, gl.RGBA, gl.FLOAT, st.data); st.dirty = false; o.shadow = true; }
   const kx = 2 * 100 * z / cv.width, ky = 2 * 100 * z / cv.height, view = [kx, ky, 2 * ox / cv.width - 1, 1 - 2 * oy / cv.height], rview = [kx, ky, view[2], 1 - 2 * o.ry / cv.height]; let layer = 0; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   const use = (p, ps) => { const u = p.u; gl.useProgram(p.p); gl.uniformMatrix4fv(u.uL, false, G.L); if (ps !== 2) { gl.uniform4fv(u.uView, p === rp ? rview : view); gl.uniform1f(u.uShOn, 1); gl.uniform1i(u.uTaps, o.fine ? 30 : 11); } if (p === pp) { gl.uniform1f(u.uWS, ws); [[0, st.tex], [2, atlas], [3, G.fold], [4, G.crinkle]].forEach(([i, t]) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t || G.blank); }); } };
   const paper = (s, ps) => {

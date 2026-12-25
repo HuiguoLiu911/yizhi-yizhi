@@ -3,9 +3,9 @@ const SCALE = [57, 59, 62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86]; // D 大调�
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 export const tune = m => SCALE.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 
-const ROOM = {}; // 屋子的回声算一遍就留着：每放一次影片都重算的话，画面会顿一下
 function room(ctx, sec = 3.2) {
-  const n = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, n, ctx.sampleRate), D = (ROOM[n] ??= [0, 1].map(ch => { const d = new Float32Array(n); let lp = 0, seed = 7 + ch * 91; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; const x = seed / 1073741824 - 1, u = i / n; lp += (x - lp) * (.5 - .38 * u); d[i] = lp * Math.pow(1 - u, 3.2); } return d; })); D.forEach((d, ch) => buf.getChannelData(ch).set(d));
+  const n = Math.floor(ctx.sampleRate * sec), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); let lp = 0, seed = 7 + ch * 91; for (let i = 0; i < n; i++) { seed = (seed * 16807) % 2147483647; const x = seed / 1073741824 - 1, u = i / n; lp += (x - lp) * (.5 - .38 * u); d[i] = lp * Math.pow(1 - u, 3.2); } }
   const c = ctx.createConvolver(); c.buffer = buf; return c;
 }
 export function makeBus(ctx, out = ctx.destination) {

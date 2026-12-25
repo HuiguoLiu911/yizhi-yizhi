@@ -17,5 +17,5 @@ export function demoSession() {
     else if (r[0] === 'leave') { ev.push({ t, k: 'leave', f: f(r[1]), d: 2600 }); t += 9000; }
     else { ev.push({ t, k: 'put', f: f(r[1]), s: ++s, a: r[2], r: r[3], m: mirrorFor(f(r[1]), r[2]) }); if (r[4]) says[s] = r[4]; t += r[4] ? 52000 : 26000; }
   }
-  return { v: 3, to: '妈妈', from: '小满', card: '今年我早点回家。', at: Date.now(), dur: t + 60000, paper: 'milk', ribbon: 'wine', ev, says };
+  return { v: 3, to: '妈妈', from: '小满', card: '今年我早点回家。', at: new Date(2026, 11, 20, 15, 36).getTime(), dur: t + 60000, paper: 'milk', ribbon: 'wine', ev, says };
 }

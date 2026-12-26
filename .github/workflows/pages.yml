@@ -19,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node .github/stamp.mjs "${GITHUB_SHA::8}"
+      - name: 取宣传片（放在 Releases 的 promo 里，不进仓库；取不到也照常发布网页）
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download promo --pattern promo.mp4 --dir app
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

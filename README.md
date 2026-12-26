@@ -6,6 +6,10 @@
 
 ![进门，挑花，成束，包好](.github/preview.jpg)
 
+**[看宣传片](https://huiguoliu911.github.io/yizhi-yizhi/promo.mp4)**，2 分 18 秒，有声音。
+
+[![宣传片：挑花，写一句话，成束，给花店的单子，一枝一枝](.github/promo.jpg)](https://huiguoliu911.github.io/yizhi-yizhi/promo.mp4)
+
 - 26 种花，挑、换、放回去都会记下来，变成对方看到的影片。
 - 包装可以自己动手：左边的纸折过来，再折右边，丝带能拉，花碰到会晃。
 - 可以发链接，可以存成 MP4，也可以存一张给花店的单子，照着配真花。

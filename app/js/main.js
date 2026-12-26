@@ -294,7 +294,7 @@ function shopFrame(now, t, v) {
   /* 一排花 */
   const e = ease(cam), dy = e * (H + 260) + (1 - ease(enter)) * 380, box = gridBox();
   if (e < .999 && shop) art.drawRow(cx, pos, rowTop(), rowBottom(), { hop, x0, x1, dy, grid, gridBox: box, tilt: clamp(vel * .012, -.07, .07), skip: held?.from === 'row' ? held.f : back ? back.f : mode === 'bunch' ? taken : -1, big: Math.abs(vel) < 9 });
-  if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawLying(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m, up: (1 - q) * .6 * ease(back.up ?? 1) }); if (back.q >= 1) back = null; }
+  if (back) { back.q = Math.min(1, back.q + dt * 2.2); const q = easeInOut(back.q), p = art.rowPose(back.f, pos, rowTop(), rowBottom()), r = lerp(back.r, p.r, q); art.drawStem(cx, back.f, lerp(back.x, p.x, q), lerp(back.y, p.y, q) + dy * q, lerp(back.rot, p.rot, q), { r, len: Math.round(lerp(back.len / back.r, p.len / p.r, q) * 8) / 8 * r, m: p.m }); if (back.q >= 1) back = null; }
   /* 花束 */
   let P; if (shop) P = art.mixPose({ ...MINI, y: MINI.y + easeInOut(grid) * (wide() ? 760 : -520) }, bunchP, e);
   else if (wide()) P = art.fit(ls, ses.paper, 70, H - 70, { max: 1.04, ...at }); else { const f = footTop(); P = v === 'wrap' ? art.fit(ls, ses.paper, 130, f - (vw < 380 ? Math.max(74, 42 / k) : 74), { max: 1 }) : art.fit(ls, ses.paper, 130, Math.max(f + 90, H * .36), { max: .8 }); }
@@ -303,14 +303,14 @@ function shopFrame(now, t, v) {
   wrapStep(v, stems, P, t); foldHint(v);
   const near = held && drag ? ease(art.seg(held.q, .72, .97)) : 0, hv = near > 0 ? { ...held.at, s: held.s?.s ?? nextId, vary: held.from === 'stem' ? 1 : near, f: held.f, m: held.m, x: (held.x - P.x) / P.z, y: (held.y - P.y) / P.z, rot: held.rot, r: held.r / P.z, len: (held.full ?? held.len) / P.z, bend: { d: held.b / P.z }, hz: held.hz, nd: held.nd, alpha: Math.min(1, near * 2) } : null;
   const took = art.drawBouquet(cx, P, stems.filter(s => !s.out), { t, sway: .4, wr, tone, rib, paper: worn, band: ses.ribbon, lift, q: k * dpr, view: [x0, 0, x1, H], held: hv });
-  if (held && drag && !(took && near >= 1)) art.drawLying(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, up: .6 * ease(held.up ?? 1), big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
+  if (held && drag && !(took && near >= 1)) art.drawStem(cx, held.f, held.x, held.y, held.rot, { r: held.r, len: held.len, m: held.m, big: true, bend: { d: held.b }, alpha: took ? 1 - clamp(near * 2 - 1) : 1 });
   art.drawLight(cx, H, { x0, x1 });
 }
 
 /** 手里拎着的一枝：跟着手指走，花茎慢半拍，花头跟着点；到了花束上面，花茎自己对准扎口 */
 function carry() {
   held.q = held.from === 'stem' ? 1 : to(held.q, mode === 'bunch' ? 1 : 0, 6); if (held.q > .995) held.q = 1; const q = ease(held.q), f = FLOWERS[held.f], pl = (held.at = fromPoint(drag.x + held.dx, drag.y + held.dy)), a = art.turnFor(f, held.m, pl.a, pl.R), p0 = held.p0 ?? held, r = lerp(p0.r, f.size * bunchP.z * 1.08, held.from === 'stem' ? 1 - Math.exp(-dt * 10) : q), full = lerp(p0.len / p0.r, (pl.R + art.TAIL) / f.size, q), ratio = Math.round(full * 8) / 8; held.dx = to(held.dx, 0, held.q > .5 ? 7 : 0); held.dy = to(held.dy, -40, held.q > .5 ? 7 : 0); held.hz = to(held.hz ?? 0, 120, 9);
-  held.up = Math.min(1, (held.up ?? 0) + dt * 4); const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; held.full = full * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
+  const lx = held.x, ly = held.y; held.x = to(held.x, drag.x + held.dx, 24); held.y = to(held.y, drag.y + held.dy, 24); held.rot = to(held.rot, lerp(p0.rot, a, q), 12); held.r = r; held.len = ratio * r; held.full = full * r; const w = 11, vx = (held.x - lx) / dt, vy = (held.y - ly) / dt; nod(held, (vx - (held.vx ?? vx)) / bunchP.z, -(vy - (held.vy ?? vy)) / bunchP.z, dt); held.vx = vx; held.vy = vy;
   const side = clamp(-(vx * Math.cos(held.rot) + vy * Math.sin(held.rot)) * .042, -.18 * held.len, .18 * held.len); held.bv = (held.bv ?? 0) + (w * w * (side - (held.b ?? 0)) - 2 * .62 * w * (held.bv ?? 0)) * dt; held.b = clamp((held.b ?? 0) + held.bv * dt, -.3 * held.len, .3 * held.len); // 手捏着花头，花茎慢半拍
 }
 

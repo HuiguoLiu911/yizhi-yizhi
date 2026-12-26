@@ -20,7 +20,7 @@ const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Mat
 /** 反复用的画布：不够大才加，整块整块地加。每帧重开一次的话，手机上会一闪一闪 */
 const grow = (c, w, h) => { c ??= mk(1, 1); const up = v => Math.ceil(v / 256) * 256; if (c.width < w) c.width = up(w); if (c.height < h) c.height = up(h); return c; };
 /** 用不着的画布马上还给手机，不等浏览器自己来收：网页能用的画布内存有上限，超了会整块变空白。留半秒，免得这一帧还在用 */
-const BIN = [], toss = (...L) => { const t = performance.now(); for (const c of L) if (c) BIN.push([t, c]); }, sweep = () => { const t = performance.now() - 500; while (BIN.length && BIN[0][0] < t) { const c = BIN.shift()[1]; c.width = c.height = 0; } }, tossInst = v => v && toss(v.cv, v.dim, ...['sh', 'sh2', 's1', 's2', 's3'].map(k => v[k]?.cv));
+const BIN = [], toss = (...L) => { const t = performance.now(); for (const c of L) if (c) BIN.push([t, c]); }, sweep = () => { const t = performance.now() - 500; while (BIN.length && BIN[0][0] < t) { const c = BIN.shift()[1]; c.width = c.height = 0; } }, tossInst = v => v && toss(v.cv, v.dim);
 const load = name => image(new URL(`../img/${name}.webp`, import.meta.url).href);
 /** 大图在后台线程解码，画第一下时不卡 */
 const loadFast = async name => { try { return await createImageBitmap(await (await fetch(new URL(`../img/${name}.webp`, import.meta.url))).blob()); } catch { return load(name); } };
@@ -65,11 +65,6 @@ function inst(i, len, big, m = PM(i)) {
   else { put(0, g.y0, 0); let y = g.y0; const rem = (body - g.y0) % T; if (rem > 0) { put(g.y1 - rem, rem, y); y += rem; } for (; y < body - .5; y += T) put(g.y0, T, y); }
   put(g.y1, cap, body);
   cv.addEventListener('contextlost', () => pool.delete(key)); v = { cv, g, body }; pool.set(key, v); trim(pool, ...(big ? [4, 9, 44] : [30, 64, 60])); return v;
-}
-/** 模糊的剪影：用投影来做，各个浏览器都一样。blur 以花头半径为 1 */
-function soft(cv, g, blur, k = Math.min(1, 90 / g.r)) {
-  const b = blur * g.r * k * 2, pad = Math.ceil(b * 1.6) + 2, w = cv.width, h = cv.height, o = mk(w * k + pad * 2, h * k + pad * 2), c = o.getContext('2d');
-  c.shadowColor = `rgb(${SH})`; c.shadowBlur = b; c.shadowOffsetX = FAR; c.drawImage(cv, pad - FAR, pad, w * k, h * k); return { cv: o, k, pad };
 }
 const tint = (s, rgb) => { const o = mk(s.cv.width, s.cv.height), c = o.getContext('2d'); c.drawImage(s.cv, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = `rgb(${rgb})`; c.fillRect(0, 0, o.width, o.height); return { ...s, cv: o }; };
 
@@ -129,13 +124,9 @@ const headBend = (d, R) => y => { const s = clamp(1 - y / R); return [d * (3 * s
 /** 手捏着花头，另一头甩出去 d 像素 */
 const tailBend = (d, L) => y => { const s = Math.max(0, y / L); return [d * s * s, 2 * d * s / L]; };
 /** 以花头中心为锚点画一枝。r 花头半径，len 花头中心到切口的长度（像素），rot 花茎偏离竖直的角度，bend 弯成什么样（只偏一点点就整枝转，偏多了才真的弯） */
-export function drawStem(c, i, x, y, rot, { r = FLOWERS[i].size, len = 700, m = false, alpha = 1, big = false, shadow = 0, dim = 0, flip = 1, bend = null } = {}) {
+export function drawStem(c, i, x, y, rot, { r = FLOWERS[i].size, len = 700, m = false, alpha = 1, big = false, dim = 0, flip = 1, bend = null } = {}) {
   if (alpha <= .003) return; const v = inst(i, len / r, big, m); if (!v) return;
   const { g, cv } = v, s = r / g.r, fx = (m ? -s : s) * flip, off = bend && Math.abs(bend.d) > 5 ? (bend.R ? headBend(bend.d, bend.R) : tailBend(bend.d, len)) : null, [e0, d0] = off ? off(0) : bend?.R ? [bend.d, -bend.d / bend.R] : [0, 0]; c.save(); c.translate(x, y); c.rotate(rot); c.save(); if (e0 || d0) { c.translate(e0, 0); c.rotate(-Math.atan(d0)); } c.scale(fx, s);
-  if (shadow > 0) { // 落在下面那些花上的影子
-    const cs = Math.cos(rot), sn = Math.sin(rot), cast = (S, ox, oy, a) => { const dx = (ox * cs + oy * sn) / s * (m ? -1 : 1), dy = (oy * cs - ox * sn) / s; c.save(); c.globalAlpha *= alpha * shadow * a; c.drawImage(S.cv, -g.cx - S.pad / S.k + dx, -g.cy - S.pad / S.k + dy, S.cv.width / S.k, S.cv.height / S.k); c.restore(); };
-    c.save(); c.globalCompositeOperation = 'source-atop'; cast((v.sh2 ??= soft(cv, g, .26, Math.min(1, 30 / g.r))), 24, 34, .85); cast((v.sh ??= soft(cv, g, .045)), 8, 13, 1); c.restore(); // 远处一层散的，贴近处一层实的
-  }
   const put = img => (off ? (c.save(), c.scale(1 / fx, 1 / s), c.rotate(Math.atan(d0)), c.translate(-e0, 0), sliced(c, img, g, s, fx, off), c.restore()) : c.drawImage(img, -g.cx, -g.cy));
   c.globalAlpha *= alpha; put(cv);
   if (dim > 0) {
@@ -144,20 +135,6 @@ export function drawStem(c, i, x, y, rot, { r = FLOWERS[i].size, len = 700, m = 
   }
   c.restore(); c.restore();
 }
-/** 躺在台面上的一枝：贴着纸的地方影子紧，花头离纸远、影子也远。up 是被拿起来的高度（0 到 1） */
-export function drawLying(c, i, x, y, rot, { r, len, m = false, alpha = 1, big = true, up = 0, flip = 1, bend = null, body = true, sh = 1 } = {}) {
-  if (alpha <= .003) return; const L = body ? len / r : Math.round(len / r * 8) / 8, st = len / r / L, v = inst(i, L, big, m); if (!v) return; // 只画影子时，长短差一点就把现成的拉一拉，不用每一帧重做一份，也不会一跳一跳
-  const { g } = v, s = r / g.r, cs = Math.cos(rot), sn = Math.sin(rot), z = r / 300;
-  v.s1 ??= soft(v.cv, g, .028, Math.min(1, 130 / g.r)); v.s2 ??= soft(v.cv, g, .13, Math.min(1, 46 / g.r)); v.s3 ??= soft(v.cv, g, .34, Math.min(1, 24 / g.r));
-  const lay = (S, a, near, far) => { // 影子在切口端偏得少，在花头端偏得多：一个斜切变换
-    const loc = ([p, q]) => [p * cs + q * sn, q * cs - p * sn], n = loc(near.map(v => v * (1 + up * 3))), h = loc(far.map(v => v * (1 + up * 1.6)));
-    c.save(); c.globalAlpha *= a * alpha * sh; c.translate(x, y); c.rotate(rot); c.transform(1, 0, (n[0] - h[0] + (bend ? bend.d * .8 : 0)) / len, 1 + (n[1] - h[1]) / len, h[0], h[1]); c.scale((m ? -s : s) * flip, s * st);
-    c.drawImage(S.cv, -g.cx - S.pad / S.k, -g.cy - S.pad / S.k, S.cv.width / S.k, S.cv.height / S.k); c.restore();
-  };
-  lay(v.s3, .30 * (1 - up * .3), [16, 22], [74 * z + 20, 104 * z + 26]); lay(v.s2, .34 * (1 - up * .5), [7, 11], [40 * z + 6, 58 * z + 8]); lay(v.s1, .42 * (1 - up), [3, 5], [13 * z, 20 * z]);
-  if (body) drawStem(c, i, x, y, rot, { r, len, m, alpha, big, flip, bend });
-}
-
 /** 单看一枝时它躺在哪里、多大。top、bottom 是台面上留给它的上下边 */
 export function plate(i, top, bottom, { cx = W / 2, width = 960 } = {}) {
   const f = FLOWERS[i], g = G0(f), tot = bottom - top, m = g.cx > g.ax, rot = -(.085 + ((i * 37) % 7) * .009);
@@ -213,15 +190,13 @@ export const depthOf = s => s.R * (1 - .1 * Math.abs(s.a));
 function between(s, q, P) {
   const e = easeInOut(s.p), to = { x: P.x + q.x * P.z, y: P.y + q.y * P.z, r: q.r * P.z }, F = s.from, r = lerp(F.r, to.r, e), turn = F.m !== undefined && F.m !== s.m, full = lerp(F.len / F.r, q.len / q.r, F.far ? 1 : e), ratio = Math.round(full * 8) / 8; // far：从屏幕外面来、往屏幕外面去的，看不见另一头，茎就一直用最后那么长
  
-  return { x: lerp(F.x, to.x, e), y: lerp(F.y, to.y, e) - Math.sin(e * Math.PI) * 60, rot: lerp(F.rot, q.rot, e), r, len: ratio * r, full: full * r, m: turn && e < .5 ? F.m : s.m, flip: turn ? Math.max(.1, Math.abs(Math.cos(e * Math.PI))) : 1, e, sh: F.far ? .12 + .88 * ease(seg(s.p, .74, .98)) : 1 }; // sh：从远处飞来、往远处飞走的，举得高、动得快，影子淡；不然一片片黑影扫过去，看着像在闪
+  return { x: lerp(F.x, to.x, e), y: lerp(F.y, to.y, e) - Math.sin(e * Math.PI) * 60, rot: lerp(F.rot, q.rot, e), r, len: ratio * r, full: full * r, m: turn && e < .5 ? F.m : s.m, flip: turn ? Math.max(.1, Math.abs(Math.cos(e * Math.PI))) : 1, e };
 }
 /** 同一种花也没有两枝一样的：转一点、歪一点、大小差一点。k 是第几个随机数，返回 -1 到 1 */
 const own = (s, k) => { const x = Math.sin(s.s * 12.9898 + s.f * 78.233 + k * 37.719) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
-/** 每种花从最低到最高有多厚，以花头半径为 1 */
-const TALL = { ranunculus: .70, poppy: .48, rosecream: .72, peony: .76, tulip: .60, anemone: .42, hydpurple: .68, rosered: .66, lisianthus: .66, calla: .62, rosepink: .70, sunflower: .44, hydgreen: .68, dahlia: .64, peonyw: .74, roseyellow: .66, hydantique: .66, gerbera: .38, dahliared: .56, carnation: .30, delph: .20, stock: .16 };
-/** 花是一朵挨一朵叠上去的：前面那朵整朵压着后面的，不互相戳穿。配花、配叶往后让一点，不挡主花的脸。这里算出每一枝的底垫多高，影子照着它落 */
+/** 花是一朵挨一朵叠上去的：前面那朵整朵压着后面的，不互相戳穿。配花、配叶往后让一点，不挡主花的脸。这里只排先后 */
 function stack(L) {
-  for (const v of L) v.k = v.o - (FLOWERS[v.i].role === 'main' ? 0 : 50); L.sort((a, b) => a.k - b.k || a.n - b.n); for (let i = 0; i < L.length; i++) { const p = L[i]; p.z = p.o; for (let j = 0; j < i; j++) { const q = L[j], h = TALL[FLOWERS[q.i].id]; if (!h) continue; const d = Math.hypot(p.x - q.x, p.y - q.y), k = clamp((1 - d / ((p.r * p.fat + q.r) * .95)) * 1.9) * h * 1.22 * q.r * q.w * p.w * p.fat; if (k > 0) p.z = Math.max(p.z, q.z + k); } }
+  for (const v of L) v.k = v.o - (FLOWERS[v.i].role === 'main' ? 0 : 50); L.sort((a, b) => a.k - b.k || a.n - b.n);
 }
 const LACY = new Set(['gyps', 'lavender'].map(id => FLOWERS.findIndex(f => f.id === id)));
 /** stems: [{f,a,R,m,s,p,from}]。p 是放进来的进度（0 到 1） */
@@ -231,7 +206,6 @@ const shape = (g, L) => { g.beginPath(); for (const p of L) g.lineTo(...p); g.cl
 /** 收进纸里的那条线，交给 bloom.js 一枝一枝地收。卷边的左边是敞开的，花茎自己会走到前面那片纸后头去，只收扎口边上的一点 */
 const rimOf = paper => { const { wx, wy, ex, ey } = collar(paper); return holdOf(paper) === CURL ? [119, -60, 900, -60] : [wx, wy, ex, ey]; };
 const folds = (paper, hid) => { const { fk, fy, nk, ny } = collar(paper); return { hid, rim: rimOf(paper), foot: [nk, ny, fk * fy, fy], wide: nk + Math.max(.72, fk + .1) * 420 }; };
-let ghost = null;
 /** 这一枝包好以后，走到前面那片纸后头的不再从纸的外沿露出来。花头伸过纸尖的整朵留着；叶子横在纸尖上的整组收起来，不留一道齐齐的切口。
  *  按包好的样子算，包的过程里不会一会儿有一会儿没有。返回 { hr 花头多大范围不收, lf 每组叶子在图上的范围和收起来多少 } */
 function strip(s, paper, plump, hid) {
@@ -240,9 +214,8 @@ function strip(s, paper, plump, hid) {
   const low = x => (x < 50 ? lerp(ny, -8, clamp((x - nk) / Math.max(1, 50 - nk))) : x < wx ? lerp(-8, wy, (x - 50) / (wx - 50)) : lerp(wy, ey, clamp((x - wx) / (ex - wx))));
   for (const [side, y0, y1, xa, xb, P] of FOLIAGE[f.id]?.l ?? []) { let k = 0; P.forEach((p, i) => { const o = P[(i + 1) % P.length]; for (let e = 0; e < 1; e += .2) { const u = lerp(p[0], o[0], e), v = lerp(p[1], o[1], e), x = q.x + u * fx * c - v * n, y = q.y + u * fx * n + v * c, a = Math.abs(x); if (y > low(a) && (!lay || a > wx - 5)) k = Math.max(k, hid[x < 0 ? 0 : 1]); } }); lf.push([y0, y1, xa, xb, side, k]); } return { hr, lf };
 }
-const TOP = 120; // 拎在花束上面的那枝，离下面的花有多高
-/** 从悬着（0）到站好（1）：先在原位悄悄站实，再把盖在最上面的那份慢慢化掉；被选中的（raise）花头一直留在上面。整朵一起沉进去，不会一片片戳出来，影子也一直连着 */
-const settleIn = (f, u, raise = 0, low = ease(seg(u, 0, .35)), free = false) => { const a = ease(seg(u, .35, 1)); return { over: u < 1 || (free && raise > 0), /* 没包纸时，被选中的一直算“在上面”。落定那一帧才改的话，它在台面上的影子会突然深一档 */ sink: u, low, air: Math.max(1 - a, ease(raise)), capm: a, cap: HEAD[FLOWERS[f].id] ?? 2 }; }, high = z => 1 - seg(z, 4, 64), under = z => 1 - ease(seg(z, 43, 116)); // under：抬高的一路上，原位那份慢慢让出来，影子不挤在一两帧里换
+/** 从悬着（0）到站好（1）：先在原位悄悄站实，再把盖在最上面的那份慢慢化掉；被选中的（raise）花头一直留在上面。整朵一起沉进去，不会一片片戳出来 */
+const settleIn = (f, u, raise = 0, low = ease(seg(u, 0, .35)), free = false) => { const a = ease(seg(u, .35, 1)); return { over: u < 1 || (free && raise > 0), sink: u, low, air: Math.max(1 - a, ease(raise)), capm: a, cap: HEAD[FLOWERS[f].id] ?? 2 }; }, high = z => 1 - seg(z, 4, 64), under = z => 1 - ease(seg(z, 43, 116)); // under：抬高的一路上，原位那份慢慢让出来，不挤在一两帧里换
 /** 刚松手的这一枝：手里是从花头拎着的（花茎直），站好是从扎口立着的（花茎弯）。朝向、长短、弯度都慢慢过渡过去，不在松手那一帧错一下 */
 function settling(s, v, t) {
   const f = s.fix; if (!f) return v; f.t ??= t; const k = 1 - ease(seg(t - f.t, 0, .4)); if (k <= 0) { s.fix = null; return v; } const d = v.bend.d * k, x = v.x + d * Math.cos(v.rot), y = v.y + d * Math.sin(v.rot);
@@ -251,16 +224,16 @@ function settling(s, v, t) {
 /** 按高低来画的那一套要的清单：每一枝在哪、多高、朝哪边歪。备不齐就返回 null，用老办法画 */
 function plan(P, stems, held, { t, sway, lift, wrap, paper, hid }) {
   if (!bloom.ready()) { bloom.start(); return null; } const free = !wrap && !hid, all = held ? [...stems, held] : stems, keys = all.map(s => skin(s.f, s.m)); if (!keys.every(Boolean)) return null;
-  const [lo, hi] = REACH, plump = plumpOf(stems, paper), L = [], air = [], base = s => ({ o: -(depthOf(s) - 330) * .32, dim: clamp((s.R - lo - 90) / (hi - lo)) * .126, fat: FLOWERS[s.f].role === 'main' ? 1 : .4, lacy: LACY.has(s.f) });
+  const [lo, hi] = REACH, plump = plumpOf(stems, paper), L = [], air = [], base = s => ({ o: -(depthOf(s) - 330) * .32, dim: clamp((s.R - lo - 90) / (hi - lo)) * .126, lacy: LACY.has(s.f) });
   const up = s => (!lift ? 0 : lift.get ? lift.get(s.s) ?? 0 : lift.s === s.s ? lift.q : 0), rested = (s, x, y) => [x / 640 * .24 + own(s, 2) * .05, y / 640 * .10 + .05 + own(s, 3) * .05];
   stems.forEach((s, n) => {
     const raise = up(s), q = poseIn(s, wrap, plump, paper), b = { i: s.f, c: keys[n], n, m: s.m, ...base(s) }, nod = s.nd ?? [0, 0], rest = rested(s, q.x, q.y), r1 = 1 + own(s, 1) * .045, spin = own(s, 4) * .10, bend = bendOf(q, s, t, sway);
-    if ((s.p ?? 1) < 1) { if (!s.from || s.p <= 0) return; const e = between(s, q, P), a = ease(seg(s.p, .56, .70)), w = ease(seg(s.p, .60, 1)), fly = 1 - ease(seg(s.p, .70, .82)); air.push({ s, b: e, a: fly }); if (a > 0) L.push({ ...b, x: (e.x - P.x) / P.z, y: (e.y - P.y) / P.z, rot: e.rot, r: e.r / P.z * lerp(1, r1 * (1 + raise * .12), w), len: e.full / P.z * lerp(1, 1 + raise * .12, w), m: e.m, dim: b.dim * (1 - raise * w), flip: e.flip, alpha: a, bend: s.d ? bend : null, w, thin: e.sh, up: (1 - w) * TOP + raise * w * 70, ...settleIn(s.f, seg(s.p, .74, .99), raise, undefined, free), shade: a * (1 - fly) * e.sh, tilt: rest.map((v, i) => v * w + nod[i]), spin: spin * w }); return; }
-    const hz = s.hz ?? 0, k = (1 + raise * .12) * (1 + hz / 1500), w = 1 - clamp(hz / TOP), pose = settling(s, { x: q.x, y: q.y, rot: q.rot, len: q.len * k, bend }, t);
-    L.push({ ...b, ...(hid ? strip(s, paper, plump, hid) : null), ...pose, r: q.r * k * r1, w, up: raise * 70 + hz, dim: b.dim * (1 - raise), ...(hz > 4 || raise > 0 ? settleIn(s.f, high(hz), raise, under(hz), free) : null), tilt: [rest[0] + nod[0], rest[1] + nod[1]], spin });
+    if ((s.p ?? 1) < 1) { if (!s.from || s.p <= 0) return; const e = between(s, q, P), a = ease(seg(s.p, .56, .70)), w = ease(seg(s.p, .60, 1)), fly = 1 - ease(seg(s.p, .70, .82)); air.push({ s, b: e, a: fly }); if (a > 0) L.push({ ...b, x: (e.x - P.x) / P.z, y: (e.y - P.y) / P.z, rot: e.rot, r: e.r / P.z * lerp(1, r1 * (1 + raise * .12), w), len: e.full / P.z * lerp(1, 1 + raise * .12, w), m: e.m, dim: b.dim * (1 - raise * w), flip: e.flip, alpha: a, bend: s.d ? bend : null, ...settleIn(s.f, seg(s.p, .74, .99), raise, undefined, free), tilt: rest.map((v, i) => v * w + nod[i]), spin: spin * w }); return; }
+    const hz = s.hz ?? 0, k = (1 + raise * .12) * (1 + hz / 1500), pose = settling(s, { x: q.x, y: q.y, rot: q.rot, len: q.len * k, bend }, t);
+    L.push({ ...b, ...(hid ? strip(s, paper, plump, hid) : null), ...pose, r: q.r * k * r1, dim: b.dim * (1 - raise), ...(hz > 4 || raise > 0 ? settleIn(s.f, high(hz), raise, under(hz), free) : null), tilt: [rest[0] + nod[0], rest[1] + nod[1]], spin });
   });
-  if (held) { const w = 1 - clamp(held.hz / TOP), raise = up(held), v = held.vary ?? 0, rest = rested(held, held.x, held.y), k = 1 + raise * .12; L.push({ i: held.f, c: keys.at(-1), n: 99, m: held.m, ...base(held), x: held.x, y: held.y, rot: held.rot, r: held.r * k * (1 + own(held, 1) * .045 * v), len: held.len * k, alpha: held.alpha, bend: held.bend, w, up: held.hz + raise * 70, ...settleIn(held.f, Math.min(.999, high(held.hz)), raise, under(held.hz)), tilt: rest.map((a, i) => a * v + (held.nd?.[i] ?? 0)), spin: own(held, 4) * .10 * v }); } // 拎着、放下是同一枝，大小和歪法都接得上
-  stack(L); const top = L.reduce((h, v) => (v.w > .98 ? Math.max(h, v.z + (TALL[FLOWERS[v.i].id] ?? .2) * v.r) : h), 0); for (const v of L) { v.rest = v.z; if (v.over && v.w < 1) { v.z = lerp(v.z, Math.max(v.z, top) + v.r * .12, 1 - v.w); } if (v.w < 1) v.weigh = lerp(.55, 1, v.w) * (v.thin ?? 1); v.z += v.up; } return { L, air }; // 悬着的时候整枝都在别的花上面，落下来才一点点陷进去
+  if (held) { const raise = up(held), v = held.vary ?? 0, rest = rested(held, held.x, held.y), k = 1 + raise * .12; L.push({ i: held.f, c: keys.at(-1), n: 99, m: held.m, ...base(held), x: held.x, y: held.y, rot: held.rot, r: held.r * k * (1 + own(held, 1) * .045 * v), len: held.len * k, alpha: held.alpha, bend: held.bend, ...settleIn(held.f, Math.min(.999, high(held.hz)), raise, under(held.hz)), tilt: rest.map((a, i) => a * v + (held.nd?.[i] ?? 0)), spin: own(held, 4) * .10 * v }); } // 拎着、放下是同一枝，大小和歪法都接得上
+  stack(L); return { L, air };
 }
 /** 横着的推力把花茎推弯，顺着的只让它缩一点。返回弯多少，顺手把花头挪过去 */
 function bendOf(q, s, t, sway) { const [px, py] = [q.x, -q.y], R = Math.hypot(px, py) || 1, [dx, dy] = s.d ?? [0, 0], b = s.d ? 0 : sway * breeze(t, s.s, R) * 1.6, lat = (dx * py - dy * px) / R + b, al = (dx * px + dy * py) / R; q.x += px / R * al; q.y -= py / R * al; return { d: lat, R }; }
@@ -270,10 +243,10 @@ function drawStems(c, P, stems, { t = 0, sway = 0, lift = null, wrap = 0, big = 
     const back = clamp((s.R - lo - 90) / (hi - lo)) * .42, q = poseIn(s, wrap, plump, paper), bend = bendOf(q, s, t, sway);
     if ((s.p ?? 1) < 1) { // 还在半路：先画在最上面，快到时淡进它该在的那一层
       if (!s.from || s.p <= 0) continue; const b = between(s, q, P), a = ease(seg(s.p, .66, .9)); air.push({ s, b, a: 1 - ease(seg(s.p, .78, 1)) }); if (a <= 0) continue;
-      drawStem(c, s.f, (b.x - P.x) / P.z, (b.y - P.y) / P.z, b.rot, { r: b.r / P.z, len: b.len / P.z, m: b.m, flip: b.flip, alpha: a, shadow: .42 * a, dim: back * a, big, bend: s.d ? bend : null }); continue;
+      drawStem(c, s.f, (b.x - P.x) / P.z, (b.y - P.y) / P.z, b.rot, { r: b.r / P.z, len: b.len / P.z, m: b.m, flip: b.flip, alpha: a, dim: back * a, big, bend: s.d ? bend : null }); continue;
     }
     const raise = !lift ? 0 : lift.get ? lift.get(s.s) ?? 0 : lift.s === s.s ? lift.q : 0, k = 1 + raise * .12;
-    drawStem(c, s.f, q.x, q.y, q.rot, { r: q.r * k, len: q.len * k, m: s.m, shadow: .46 + raise * .1, dim: back * (1 - raise), big, bend });
+    drawStem(c, s.f, q.x, q.y, q.rot, { r: q.r * k, len: q.len * k, m: s.m, dim: back * (1 - raise), big, bend });
   }
   return air;
 }
@@ -293,30 +266,34 @@ export const loadWraps = async (paper, ribbon, easy) => { if (await wrap.load(PA
 /** 卷边那张纸自带白绳，别的纸用挑的那条丝带 */
 export const tieOf = (paper, ribbon) => (PAPER_SET[paper].style === 'curl' ? 'cord' : ribbon);
 /** 纸和丝带的一面画到 g 上（坐标系是花束那一层的像素）。pass 0 在花后面，1 在花前面 */
-const KEEP = [null, null], kpt = ['', '']; let keepKey = '', kept = 0, veil = null;
+const KEEP = [null, null], kpt = ['', '']; let keepKey = '', kept = 0, veil = null, veilKey = '';
 function wrapLayer(g, pass, wr, { w, h, z, ox, oy, tone, rib, paper, band }) {
   let im = null; const key = `${wr.id}|${wr.rev}|${w}|${h}|${ox.toFixed(1)}|${oy.toFixed(1)}|${z.toFixed(4)}|${tone.a}|${rib}`; if (pass === 0) { if (!wrap.ready(wr.style)) kept = Math.min(kept, 1); else if (key === keepKey) kept++; else { keepKey = key; kept = 0; } }
-  if (wrap.never()) { const bare = wr.style === 'bare' || paper === 'bare', F = pass ? [bare ? 0 : flat(`flat-${paper}-1`), flat(`flat-${tieOf(paper, band)}`)] : [bare ? 0 : flat(`flat-${paper}-0`)]; F.forEach((f, i) => { if (!f?.width) return; g.save(); g.globalAlpha *= i ? clamp(wr.sig * 3) : pass ? ease(wr.folded) : ease(wr.slide); g.drawImage(f, ox - 760 * z, oy - UP * z, WL * z, (UP + LOW) * z); g.restore(); }); return; }
-  if (!wrap.ready(wr.style)) { if (kpt[pass] !== key) return; g.drawImage(KEEP[pass], 0, 0, w, h, 0, 0, w, h); return; } // 还在备料，或者显卡刚把东西收走：先用上次留的那份
+  if (wrap.never()) { const bare = wr.style === 'bare' || paper === 'bare', F = pass ? [bare ? 0 : flat(`flat-${paper}-1`), flat(`flat-${tieOf(paper, band)}`)] : [bare ? 0 : flat(`flat-${paper}-0`)]; const put = g => F.forEach((f, i) => { if (!f?.width) return; g.save(); g.globalAlpha *= i ? clamp(wr.sig * 3) : pass ? ease(wr.folded) : ease(wr.slide); g.drawImage(f, ox - 760 * z, oy - UP * z, WL * z, (UP + LOW) * z); g.restore(); }); put(g); return put; }
+  if (!wrap.ready(wr.style)) { if (kpt[pass] !== key) return; const put = g => g.drawImage(KEEP[pass], 0, 0, w, h, 0, 0, w, h); put(g); return put; } // 还在备料，或者显卡刚把东西收走：先用上次留的那份
   if (kept >= 2) { // 不动了：留一份，不用每帧重画
     if (kept === 2) { kpt[pass] = key; const k = (KEEP[pass] ??= mk(1, 1)); if (k.width !== w || k.height !== h) { k.width = w; k.height = h; } else k.getContext('2d').clearRect(0, 0, w, h); const s = wr.draw(pass, { w, h, z, ox, oy, paper: tone, ribbon: rib }); if (s) k.getContext('2d').drawImage(s, 0, 0, w, h, 0, 0, w, h); } im = KEEP[pass];
   } else im = wr.draw(pass, { w, h, z, ox, oy, paper: tone, ribbon: rib });
-  if (!im) return; g.save(); if (wr.fade < 1) g.globalAlpha *= wr.fade; if (pass) { // 前面的纸和丝带落在花上的影子
-    const k = 1 / 6, a = Math.ceil(w * k), b = Math.ceil(h * k); veil = grow(veil, a + 40, b + 40); const v = veil.getContext('2d'); v.shadowColor = 'transparent'; v.clearRect(0, 0, veil.width, veil.height); v.shadowColor = `rgb(${SH})`; v.shadowBlur = Math.max(2, 16 * z * k * 2); v.shadowOffsetX = FAR; v.drawImage(im, 0, 0, w, h, 20 - FAR, 20, a, b);
-    g.save(); g.globalCompositeOperation = 'source-atop'; g.globalAlpha *= .42; g.imageSmoothingQuality = 'high'; g.drawImage(veil, 0, 0, a + 40, b + 40, (-20 / k + 11 * z), (-20 / k + 15 * z), (a + 40) / k, (b + 40) / k); g.restore();
+  if (!im) return; const put = g => { g.save(); if (wr.fade < 1) g.globalAlpha *= wr.fade; g.drawImage(im, 0, 0, w, h, 0, 0, w, h); g.restore(); }; if (pass) { // 前面的纸和丝带落在花上的影子
+    const k = 1 / 6, a = Math.ceil(w * k), b = Math.ceil(h * k); if (im !== KEEP[1] || veilKey !== key) { veilKey = im === KEEP[1] ? key : ''; veil = grow(veil, a + 40, b + 40); const v = veil.getContext('2d'); v.shadowColor = 'transparent'; v.clearRect(0, 0, veil.width, veil.height); v.shadowColor = `rgb(${SH})`; v.shadowBlur = Math.max(2, 16 * z * k * 2); v.shadowOffsetX = FAR; v.drawImage(im, 0, 0, w, h, 20 - FAR, 20, a, b); } // 纸不动，这张也不动
+    g.save(); if (wr.fade < 1) g.globalAlpha *= wr.fade; g.globalCompositeOperation = 'source-atop'; g.globalAlpha *= .42; g.imageSmoothingQuality = 'high'; g.drawImage(veil, 0, 0, a + 40, b + 40, (-20 / k + 11 * z), (-20 / k + 15 * z), (a + 40) / k, (b + 40) / k); g.restore();
   }
-  g.drawImage(im, 0, 0, w, h, 0, 0, w, h); g.restore();
+  put(g); return put;
 }
 let rope = null; // 还没包的时候，用麻绳扎着
 function twine(g, a = 1) { if (rope) { g.save(); g.globalAlpha *= a; g.drawImage(rope, -62, -44, 124, 104); g.restore(); } }
 
-let layer = null, sil = null, sil2 = null; const M = 220, WL = W + M * 2, UP = 1010, LOW = 680; // 花束单独一层，比舞台宽一圈，伸出去的叶子不会被切
-let last = null, spot = null, iced = 0; const wid = wr => (wr ? `${wr.id}|${wr.style}` : '');
+let layer = null, ghost = null, sil = null, sil2 = null, silKey = ''; const M = 220, WL = W + M * 2, UP = 1010, LOW = 680; // 花束单独一层，比舞台宽一圈，伸出去的叶子不会被切
+document.addEventListener('visibilitychange', () => { silKey = veilKey = ''; }); // 切出去再回来，留着的影子可能被手机收走了，重画一份
+/** 台面上只有纸落影子，花不落：花一摆，影子就跟着动，手机上看着一直在闪（用户定的）。一层散的、一层紧的：扎口处偏多少，花头那么高的地方偏多少，多深，多糊 */
+const CAST = [[26, 34, 78, 104, .36, 22], [9, 13, 34, 48, .40, 4.5]], CK = 1 / 5, slant = (c, [a, b, p, q], k) => c.transform(1, 0, (a - p) / 760, 1 + (b - q) / 760, a * k, b * k), slantBack = ([a, b, p, q]) => { const I = new DOMMatrix([1, 0, (a - p) / 760, 1 + (b - q) / 760, a * CK, b * CK]).inverse(); return [I.a, I.b, I.c, I.d, I.e, I.f]; };
+function layCast(c, P, a, { cx, cy, sw, sh }) { const u = P.z / CK; [sil2, sil].forEach((cv, i) => { c.save(); c.globalAlpha *= a * CAST[i][4]; c.translate(P.x, P.y); slant(c, CAST[i], P.z); c.drawImage(cv, 0, 0, sw, sh, -cx * u, -cy * u, sw * u, sh * u); c.restore(); }); }
+let last = null, iced = 0; const wid = wr => (wr ? `${wr.id}|${wr.style}` : '');
 /** 切出去再回来、内存紧张时，手机会把显卡里的东西收走，重新备要一会儿：这一会儿先摆着上一次画好的花束，花和纸都不会闪没了 */
 function hold(c, P, pl, wr, stems, held, alpha, cast) {
   const now = performance.now(), out = (!pl && bloom.again()) || (wr && !wrap.ready(wr.style) && !wrap.never()); if (!out || !last || held || last.n !== stems.length || last.id !== wid(wr) || stems.some(s => (s.p ?? 1) < 1)) { iced = 0; return false; }
-  iced ||= now; if (now - iced > 4000) return false; const { w, h, z, ox, oy, cx, cy, sw, sh } = last, S = P.z / z, X = P.x - ox * S, Y = P.y - oy * S, u = 5 * P.z; c.save(); c.globalAlpha *= alpha; c.imageSmoothingQuality = 'high';
-  if (cast > 0) for (const [cv, a, n, f] of [[sil2, .36, [26, 34], [78, 104]], [sil, .40, [9, 13], [34, 48]]]) { c.save(); c.globalAlpha *= a * cast; c.translate(P.x, P.y); c.transform(1, 0, (n[0] - f[0]) / 760, 1 + (n[1] - f[1]) / 760, n[0] * P.z, n[1] * P.z); c.drawImage(cv, 0, 0, sw, sh, -cx * u, -cy * u, sw * u, sh * u); c.restore(); }
+  iced ||= now; if (now - iced > 4000) return false; const { w, h, z, ox, oy, spot } = last, S = P.z / z, X = P.x - ox * S, Y = P.y - oy * S; c.save(); c.globalAlpha *= alpha; c.imageSmoothingQuality = 'high';
+  if (spot) layCast(c, P, cast, spot);
   c.drawImage(layer, 0, 0, w, h, X, Y, w * S, h * S); c.restore(); return true;
 }
 /** 整束花（含纸和丝带）。P {x,y,z} 是扎口在台面上的位置和大小；wr 是包装现在的样子；q 是屏幕像素和舞台像素的比 */
@@ -327,26 +304,27 @@ export function drawBouquet(c, P, stems, { t = 0, sway = 0, wr = null, paper = '
   let a0 = 0, b0 = 0, w = Math.round(WL * z), h = Math.round(T * z); if (view) { const m = 120 * z, X = P.x - WL / 2 * P.z, Y = P.y - UP * P.z; a0 = Math.max(0, Math.floor((view[0] - X) / S - m)); b0 = Math.max(0, Math.floor((view[1] - Y) / S - m)); w = Math.min(w, Math.ceil((view[2] - X) / S + m)) - a0; h = Math.min(h, Math.ceil((view[3] - Y) / S + m)) - b0; if (w < 2 || h < 2) return !!pl; } // 屏幕外面的不画
   layer = grow(layer, w, h);
   const g = layer.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w + 2, h + 2); g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
-  const o = { w, h, z, ox: z * WL / 2 - a0, oy: z * UP - b0, tone, rib, paper, band }, home = () => g.setTransform(z, 0, 0, z, o.ox, o.oy); if (wr) wrapLayer(g, 0, wr, o); home(); const cut = !pl && inn && hid[0] > .5, gx = u => u * WL * z - a0, gy = v => v * (UP + LOW) * z - b0, sun = [gx(.2), gy(.08), gx(.85), gy(.9)], hov = pl ? pl.L.filter(v => v.over) : [];
+  const o = { w, h, z, ox: z * WL / 2 - a0, oy: z * UP - b0, tone, rib, paper, band }, home = () => g.setTransform(z, 0, 0, z, o.ox, o.oy); const put0 = wr && wrapLayer(g, 0, wr, o); home(); const cut = !pl && inn && hid[0] > .5, gx = u => u * WL * z - a0, gy = v => v * (UP + LOW) * z - b0, sun = [gx(.2), gy(.08), gx(.85), gy(.9)];
   if (cut) { g.save(); tucks(g, paper); g.clip(); }
-  const thin = cast > 0 && wr && wr.slide > 0 && wr.fade < 1 ? wr.fade : 0; if (thin) { const a = Math.round(w / z / 5), b = Math.round(h / z / 5); ghost = grow(ghost, a, b); const k = ghost.getContext('2d'); k.globalCompositeOperation = 'copy'; k.drawImage(layer, 0, 0, w, h, 0, 0, a, b); } // 纸还没显全：先记下只有纸的样子
-  const top = pl && bloom.paint(g, pl.L, { glow: sun, cast: fold > .01 ? { z: -110, a: fold * .9 } : 0, lim: [w, h], tuck: inn ? folds(paper, hid) : null }), air = pl ? pl.air : drawStems(g, P, stems, { t, sway, lift, wrap: fold, big, paper }); if (cut) g.restore(); home();
+  let spot = null, fresh = null; if (cast > 0 && wr && wr.style !== 'bare' && paper !== 'bare') { // 纸的样子先记一份小的。小图的格子钉在扎口上：镜头推，也不会换一套格子重算
+    const e = CK / z, pad = 24, bx = o.ox * e, by = o.oy * e, cx = Math.ceil(bx) + pad, cy = Math.ceil(by) + pad, sw = Math.ceil(cx - bx + w * e) + pad, sh = Math.ceil(cy - by + h * e) + pad, key = kept > 2 ? `${keepKey}|${wr.fade}|${paper}` : ''; spot = { cx, cy, sw, sh };
+    if (!key || key !== silKey) { silKey = key; ghost = grow(ghost, sw, sh); const k = ghost.getContext('2d'); k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, ghost.width, ghost.height); k.setTransform(e, 0, 0, e, cx - bx, cy - by); put0?.(k); fresh = k; } // 纸不动了，影子就一直用这一张
+  }
+  const top = pl && bloom.paint(g, pl.L, { glow: sun, lim: [w, h], tuck: inn ? folds(paper, hid) : null }), air = pl ? pl.air : drawStems(g, P, stems, { t, sway, lift, wrap: fold, big, paper }); if (cut) g.restore(); home();
   const two = stems.reduce(([m, n], s) => { const p = s.p ?? 1; return p > m ? [p, m] : [m, Math.max(n, p)]; }, [0, 0])[1], loose = wr?.sig > .25 ? seg(wr.off || 0, .30, .44) : 1, tie = loose > 0 && (holdOf(paper) !== CURL || !hid || hid[0] < .98) ? ease(seg(two, .84, .98)) * (holdOf(paper) === CURL ? 1 : 1 - seg(fold, .2, .4)) * loose : 0; if (tie > 0) twine(g, tie); // 第二枝快落下时麻绳慢慢出来；拆纸时也是
-  if (wr) { g.setTransform(1, 0, 0, 1, 0, 0); wrapLayer(g, 1, wr, o); }
+  if (wr) { g.setTransform(1, 0, 0, 1, 0, 0); const put1 = wrapLayer(g, 1, wr, o); if (fresh) put1?.(fresh); }
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; const l = g.createLinearGradient(...sun); l.addColorStop(0, 'rgba(255,250,236,.10)'); l.addColorStop(.4, 'rgba(255,250,236,0)'); l.addColorStop(1, `rgba(${SH},.20)`); g.fillStyle = l; g.fillRect(0, 0, w, h); g.restore();
   c.save(); c.globalAlpha *= alpha; const X = P.x - o.ox * S, Y = P.y - o.oy * S, DW = w * S, DH = h * S;
-  if (cast > 0) { // 台面上的影子：一层紧的、一层散的
-    const k = 1 / 5, pad = 24, e = k / z, bx = o.ox * e, by = o.oy * e, cx = Math.ceil(bx) + pad, cy = Math.ceil(by) + pad, sw = Math.ceil(cx - bx + w * e) + pad, sh = Math.ceil(cy - by + h * e) + pad; sil = grow(sil, sw, sh); sil2 = grow(sil2, sw, sh); spot = { cx, cy, sw, sh }; // 小图的格子钉在扎口上：花摆、镜头推，都不会换一套格子重算，影子就不抖
-    const blur = (cv, r) => { const s = cv.getContext('2d'); s.shadowColor = 'transparent'; s.clearRect(0, 0, cv.width, cv.height); s.shadowColor = `rgb(${SH})`; s.shadowBlur = r; s.shadowOffsetX = FAR; s.drawImage(layer, 0, 0, w, h, cx - bx - FAR, cy - by, w * e, h * e); };
-    blur(sil, 4.5); blur(sil2, 22); // 纸还没显全的那几帧，影子不从纸底下透上来，不然会暗一下
-    const punch = (cv, n, f) => { const s = cv.getContext('2d'), S = 760, I = new DOMMatrix([1, 0, (n[0] - f[0]) / S, 1 + (n[1] - f[1]) / S, n[0] * k, n[1] * k]).inverse(); s.save(); s.translate(cx, cy); s.transform(I.a, I.b, I.c, I.d, I.e, I.f); s.shadowColor = 'transparent'; s.globalCompositeOperation = 'destination-out'; s.globalAlpha = 1 - thin ** 3; for (let i = Math.min(6, Math.ceil(1 / thin)); i > 0; i--) s.drawImage(ghost, 0, 0, Math.round(w * e), Math.round(h * e), -bx, -by, w * e, h * e); s.restore(); }; if (thin) { punch(sil2, [26, 34], [78, 104]); punch(sil, [9, 13], [34, 48]); }
-    const lay = (cv, a, n, f) => { const S = 760; c.save(); c.globalAlpha *= a * cast; c.translate(P.x, P.y); c.transform(1, 0, (n[0] - f[0]) / S, 1 + (n[1] - f[1]) / S, n[0] * P.z, n[1] * P.z); const u = P.z / k; c.drawImage(cv, 0, 0, sw, sh, -cx * u, -cy * u, sw * u, sh * u); c.restore(); };
-    lay(sil2, .36, [26, 34], [78, 104]); lay(sil, .40, [9, 13], [34, 48]);
-    for (const v of hov) if (v.low < 1) drawLying(c, v.i, P.x + v.x * P.z, P.y + v.y * P.z, v.rot, { r: v.r * P.z, len: v.len * P.z, m: v.m, flip: v.flip ?? 1, alpha: (v.shade ?? v.alpha ?? 1) * (1 - v.low), up: v.up / TOP * .6, big: false, bend: v.bend?.R ? null : v.bend, body: false });
+  if (spot) {
+    const { cx, cy, sw, sh } = spot, thin = wr.slide > 0 && wr.fade < 1 ? wr.fade : 0; if (fresh) [sil2, sil] = [sil2, sil].map((v, i) => {
+      const cv = grow(v, sw, sh), s = cv.getContext('2d'); s.shadowColor = 'transparent'; s.clearRect(0, 0, cv.width, cv.height); s.shadowColor = `rgb(${SH})`; s.shadowBlur = CAST[i][5]; s.shadowOffsetX = FAR; s.drawImage(ghost, 0, 0, sw, sh, -FAR, 0, sw, sh);
+      if (thin) { s.save(); s.shadowColor = 'transparent'; s.translate(cx, cy); s.transform(...slantBack(CAST[i])); s.globalCompositeOperation = 'destination-out'; s.globalAlpha = 1 - thin ** 3; for (let n = Math.min(6, Math.ceil(1 / thin)); n > 0; n--) s.drawImage(ghost, 0, 0, sw, sh, -cx, -cy, sw, sh); s.restore(); } return cv; // 纸还没显全的那几帧，影子不从纸底下透上来，不然会暗一下
+    });
+    layCast(c, P, cast, spot);
   }
   c.imageSmoothingQuality = 'high'; c.drawImage(layer, 0, 0, w, h, X, Y, DW, DH); top?.(c, X, Y, S);
-  for (const { s, b, a } of air) drawLying(c, s.f, b.x, b.y, b.rot, { r: b.r, len: b.len, m: b.m, flip: b.flip, alpha: a, up: .25 * (s.from.far ? 1 : ease(seg(s.p, 0, .2))) + Math.sin(b.e * Math.PI) * .6, big: b.e < .7, sh: b.sh });
-  c.restore(); last = cast > 0 ? { w, h, z, ox: o.ox, oy: o.oy, ...spot, n: stems.length, id: wid(wr) } : null; return !!pl;
+  for (const { s, b, a } of air) drawStem(c, s.f, b.x, b.y, b.rot, { r: b.r, len: b.len, m: b.m, flip: b.flip, alpha: a, big: b.e < .7 });
+  c.restore(); last = cast > 0 ? { w, h, z, ox: o.ox, oy: o.oy, spot, n: stems.length, id: wid(wr) } : null; return !!pl;
 }
 
 /* ---------- 台面上的一排花，和铺开的一整桌 ---------- */
@@ -357,10 +335,10 @@ const offOf = d => ROW.cx + d * GAP * (d < 0 ? ROW.left : 1);
 /** 第 i 种花在一排里的姿势 */
 export function rowPose(i, pos, top, bottom) { return plate(i, top, bottom, { cx: offOf(i - pos), width: 810 }); }
 const tiny = mk(1, 1).getContext('2d');
-/** 空闲时先把一枝拼好、影子算好，铺开时就不顿 */
+/** 空闲时先把一枝拼好，铺开时就不顿 */
 /** 影片里要用到的一枝，先在看不见的地方画一次：原图解码要顿一下，别顿在它飞着的时候 */
-export function touch(i, m = PM(i)) { if (A[i].small) drawLying(tiny, i, 60, 60, 0, { r: 60, len: 276, m, big: false }); }
-export function warm(i, top, bottom) { const p = rowPose(i, i, top, bottom); drawLying(tiny, i, p.x, p.y, p.rot, { ...p, big: false }); }
+export function touch(i, m = PM(i)) { if (A[i].small) drawStem(tiny, i, 60, 60, 0, { r: 60, len: 276, m, big: false }); }
+export function warm(i, top, bottom) { const p = rowPose(i, i, top, bottom); drawStem(tiny, i, p.x, p.y, p.rot, { ...p, big: false }); }
 export const ample = bloom.ample;
 let handyIs = -1;
 /** 停在哪枝花前面，就先把它的图交给显卡，拎起来的那一下不顿。看过又没挑的收回来，不占地方 */
@@ -384,7 +362,7 @@ export function drawRow(c, pos, top, bottom, { x0 = 0, x1 = W, dy = 0, grid = 0,
     const d = hop ? hop.d(i, hop.q) : i - pos; if (d === null) return; const off = offOf(d); if (i === skip || (grid <= 0 && (off < x0 - 560 || off > x1 + 560))) return; const p = rowPose(i, i - d, top, bottom); p.rot += tilt; let up = 0;
     if (e > 0) { const g = gridCell(i, ...gridBox), s = Math.min(g.w * .96 / 810, g.h * .94 / (bottom - top)), k = lerp(1, s, e); p.x = lerp(p.x, g.x + (p.x - off) * s, e); p.y = lerp(p.y, g.y + (p.y - cy) * s, e); p.r *= k; p.len *= k; }
     if (raise && raise.f === i) { up = raise.up; p.y -= up * 110; p.r *= 1 + up * .05; p.len *= 1 + up * .05; }
-    drawLying(c, i, p.x, p.y + dy, p.rot, { ...p, up, big: big && e < .5 });
+    drawStem(c, i, p.x, p.y + dy, p.rot, { ...p, big: big && e < .5 });
   });
 }
 
@@ -394,7 +372,7 @@ export function drawLogo(c, x, y, s, { t = 0, alpha = 1, color = INK } = {}) {
   if (alpha <= 0) return; c.save(); c.globalAlpha *= alpha; c.translate(x, y); c.scale(s, s);
   [['ranunculus', 0, .035, 92, false], ['anemone', 330, -.03, 92, true]].forEach(([id, dy, tilt, r, m], n) => {
     const i = FLOWERS.findIndex(f => f.id === id); c.fillStyle = color; c.font = `300px ${FONT.ui}`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillText('枝', 620, 262 + dy);
-    drawLying(c, i, 470, 158 + dy, Math.PI / 2 + tilt + Math.sin(t * .5 + n * 2) * .003, { r, len: 470, m });
+    drawStem(c, i, 470, 158 + dy, Math.PI / 2 + tilt + Math.sin(t * .5 + n * 2) * .003, { r, len: 470, m, big: true });
   });
   c.restore();
 }
